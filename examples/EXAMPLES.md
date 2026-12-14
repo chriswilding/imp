@@ -133,3 +133,40 @@ The user has the following resources:
 * 17 grain
 * 7 livestock
 * 13 fish
+
+## Example 5
+
+The file for this example is slot0-explored.imp
+
+It is a later game than slot0.imp. The user has used an explorer to explore several deserts, and none of them contained any resources.
+
+The user is playing as England.
+
+The money and resources below were read from the file by imp and have not yet been checked in the game.
+
+The user has $605,086.
+
+The user has the following resources:
+* 9953 wool
+* 9889 timber
+* 9966 tin
+* 9932 copper
+* 9873 iron ore
+* 9995 coal
+* 9999 cotton
+* 9879 sugar cane
+* 9999 tobacco
+* 9999 fur
+* 9998 horses
+* 9999 fabric
+* 9947 lumber
+* 9971 paper
+* 9999 bronze
+* 9975 cast iron
+* 9999 steel
+* 9932 refined sugar
+* 9999 cigars
+* 9999 hats
+* 9983 grain
+* 9999 livestock
+* 9740 fish

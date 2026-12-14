@@ -38,7 +38,7 @@ enum Command {
 #[derive(Args)]
 struct Target {
     /// The nation to show or edit. Defaults to the nation the player is
-    /// playing. Only the player's nation can be edited.
+    /// playing. Other nations can be shown but not changed.
     #[arg(long, value_name = "NATION")]
     country: Option<String>,
 }
@@ -154,6 +154,12 @@ fn set(args: SetArgs) -> Result<()> {
 
     let mut save = load(&args.file)?;
     let nation = pick(&save, &args.target)?.clone();
+    if !nation.is_player {
+        bail!(
+            "{} is a computer nation; only the nation you are playing can be changed",
+            nation.name
+        );
+    }
     let layout = save.layout(&nation)?;
     let before_money = save.money(layout);
     let before = save.resources(layout);
