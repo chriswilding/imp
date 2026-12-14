@@ -14,7 +14,7 @@ struct Example {
     resources: [u16; 23],
 }
 
-const EXAMPLES: [Example; 4] = [
+const EXAMPLES: [Example; 5] = [
     Example {
         file: "slot0.imp",
         nation: "England",
@@ -45,6 +45,16 @@ const EXAMPLES: [Example; 4] = [
         money: 8_000,
         resources: [
             2, 12, 3, 3, 15, 0, 0, 0, 0, 0, 7, 6, 5, 2, 2, 5, 0, 0, 0, 0, 17, 7, 13,
+        ],
+    },
+    // A later game, in which the warehouse is further from the treasury.
+    Example {
+        file: "slot0-explored.imp",
+        nation: "England",
+        money: 605_086,
+        resources: [
+            9953, 9889, 9966, 9932, 9873, 9995, 9999, 9879, 9999, 9999, 9998, 9999, 9947, 9971,
+            9999, 9975, 9999, 9932, 9999, 9999, 9983, 9999, 9740,
         ],
     },
 ];
@@ -124,15 +134,40 @@ fn finds_all_six_great_powers() {
 }
 
 #[test]
-fn refuses_to_edit_computer_nations() {
+fn finds_every_great_power_warehouse() {
     // In slot2.imp Sweden has the same money as the player, so searching for
     // the value alone would find the wrong nation.
     for ex in &EXAMPLES {
         let save = load(ex.file);
-        for nation in save.nations().iter().filter(|n| !n.is_player) {
-            assert!(save.layout(nation).is_err(), "{} {}", ex.file, nation.name);
+        for nation in save.nations() {
+            assert!(save.layout(nation).is_ok(), "{} {}", ex.file, nation.name);
         }
     }
+}
+
+#[test]
+fn command_line_refuses_to_change_computer_nations() {
+    let dir = std::env::temp_dir().join(format!("imp-test-ai-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("slot2.imp");
+    fs::copy(example_path("slot2.imp"), &file).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_imp"))
+        .args([
+            "set",
+            file.to_str().unwrap(),
+            "--country",
+            "Sweden",
+            "--money",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        fs::read(example_path("slot2.imp")).unwrap()
+    );
+    fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

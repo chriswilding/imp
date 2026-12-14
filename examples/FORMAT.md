@@ -33,14 +33,14 @@ stored as 50800.
 
 Resources are a contiguous block of 23 16 bit big endian numbers.
 
-To find the block, look for the 12 bytes `ff 0f 00 00 00 00 80 3f 01 00 00 00`
-in the player's record, straight after which the next nation's record header
-starts. The block starts 0x4BD bytes before the end of those 12 bytes. The
-distance from the money to the block is not fixed, so it cannot be used.
+To find the block, look for these 48 bytes (twelve 32 bit little endian
+numbers: 3, 12, 16, 11, 7, 2, 4, 0, 3, 5, 1, 6) in the player's record. They
+appear once in every great power's record. The block starts 0x20C bytes after
+the first of them. The distance from the money to the block grows as a game
+goes on, so it cannot be used.
 
-Computer nations also have those 12 bytes, but other data follows them and
-their records are laid out differently, so this only finds the player's
-resources.
+An earlier version of these notes found the block 0x4BD bytes before the end of
+the record. That only holds early in a game: it fails on `slot0-explored.imp`.
 
 The resource order is:
 * wool
@@ -76,3 +76,5 @@ example saves show fish comes first.
   most 2,147,483,647 money and 32,767 of each resource to be safe.
 * Whether the game checks the save with a checksum. None was found, and the
   edited saves have not yet been loaded in the game.
+* Whether the marker above means something. It is the same in every save seen
+  so far, but if a save ever lacks it, imp stops without changing anything.

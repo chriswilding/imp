@@ -11,9 +11,10 @@
 //! In a great power's record:
 //! * the treasury is a 32-bit little-endian number, 0x52 bytes after the
 //!   `ff ff` that follows the names;
-//! * the player's record ends with the 12 byte trailer [`RECORD_TRAILER`],
-//!   straight after which the next nation's record starts, and the warehouse is a block of 23 16-bit big-endian numbers that
-//!   starts 0x4BD bytes before the end of that trailer.
+//! * the warehouse is a block of 23 16-bit big-endian numbers that starts
+//!   0x20C bytes after the 48 byte marker [`WAREHOUSE_MARKER`], which
+//!   appears once in each great power's record. The distance from the
+//!   treasury to the marker changes as a game goes on.
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 
@@ -60,16 +61,18 @@ pub const MAX_RESOURCE: u16 = i16::MAX as u16;
 /// Every save starts with these bytes.
 const MAGIC: &[u8] = b"IBMAa";
 
-/// The bytes that end the player's nation record.
-const RECORD_TRAILER: [u8; 12] = [
-    0xff, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x01, 0x00, 0x00, 0x00,
+/// Twelve 32-bit little-endian numbers found once in each great power's
+/// record, a fixed distance before its warehouse.
+const WAREHOUSE_MARKER: [u8; 48] = [
+    0x03, 0, 0, 0, 0x0c, 0, 0, 0, 0x10, 0, 0, 0, 0x0b, 0, 0, 0, 0x07, 0, 0, 0, 0x02, 0, 0, 0, 0x04,
+    0, 0, 0, 0x00, 0, 0, 0, 0x03, 0, 0, 0, 0x05, 0, 0, 0, 0x01, 0, 0, 0, 0x06, 0, 0, 0,
 ];
 
 /// Treasury offset, counted from the end of the record header.
 const MONEY_FROM_HEADER: usize = 0x52;
 
-/// Warehouse offset, counted back from the end of the record trailer.
-const RESOURCES_FROM_TRAILER_END: usize = 0x4BD;
+/// Warehouse offset, counted from the start of [`WAREHOUSE_MARKER`].
+const RESOURCES_FROM_MARKER: usize = 0x20C;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Resource {
@@ -180,30 +183,26 @@ impl Save {
             .min()
             .unwrap_or(self.data.len());
         let record = &self.data[nation.body..end];
-        let trailers: Vec<usize> = record
-            .windows(RECORD_TRAILER.len())
+        let markers: Vec<usize> = record
+            .windows(WAREHOUSE_MARKER.len())
             .enumerate()
-            .filter(|(_, w)| *w == RECORD_TRAILER)
-            .map(|(i, _)| nation.body + i + RECORD_TRAILER.len())
-            // Computer nations have the trailer too, but more data follows
-            // it; in the player's record the next nation starts straight after.
-            .filter(|&e| header_at(&self.data, e).is_some())
+            .filter(|(_, w)| *w == WAREHOUSE_MARKER)
+            .map(|(i, _)| nation.body + i)
             .collect();
-        let trailer_end = match trailers.as_slice() {
+        let marker = match markers.as_slice() {
             [one] => *one,
-            [] => bail!(
-                "could not find the warehouse of {}; the editor can only change the nation the player is playing",
-                nation.name
-            ),
+            [] => bail!("could not find the warehouse of {}", nation.name),
             _ => bail!(
                 "the record for {} has an unexpected layout; nothing was changed",
                 nation.name
             ),
         };
-        let resources = trailer_end
-            .checked_sub(RESOURCES_FROM_TRAILER_END)
-            .filter(|&r| r >= money + 4)
-            .with_context(|| format!("the record for {} has an unexpected layout", nation.name))?;
+        let resources = marker + RESOURCES_FROM_MARKER;
+        ensure!(
+            marker >= money + 4 && resources + 2 * RESOURCES.len() <= end,
+            "the record for {} has an unexpected layout; nothing was changed",
+            nation.name
+        );
 
         Ok(Layout { money, resources })
     }
