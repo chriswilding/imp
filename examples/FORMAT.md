@@ -87,12 +87,17 @@ record, bytes 21 to 24 are almost always `ff ff ff ff`.
 | --- | --- |
 | 13 | Which nations have prospected the tile: bit 0 France, bit 1 England, bit 2 Sweden, bit 3 Holland, bit 4 Portugal, bit 5 Spain. The Old World's hills and mountains start with 0x7F. |
 | 18 | Terrain. 0 is sea. 8, 9, 10 and 11 are the four terrains explorers can prospect: hills, mountains, swamp and desert. 11 is desert and Detroit's mountains are 10; which of 8 and 9 is hills and which swamp is not yet known. |
+| 27 | Which nations the tile is still hidden from (drawn black): bit 0 France, bit 1 England, and so on. Exploring clears the nation's bit. |
 
 Checked with `detroit-before-prospecting.imp` and
 `detroit-after-prospecting.imp`: when an English explorer found diamonds in
 Detroit, the only change to that tile was bit 1 of byte 13. So the mineral is
 already in the save before anyone prospects, but where it is stored is not yet
 known.
+
+Checked with `cuzco-before-exploring.imp` and `cuzco-after-exploring.imp`:
+when an English explorer uncovered tiles next to Cuzco, England's bit (bit 1)
+of byte 27 was cleared on them.
 
 ## Not yet known
 

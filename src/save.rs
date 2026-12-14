@@ -86,6 +86,10 @@ const TILE_SIZE: usize = 40;
 /// set once that nation has prospected the tile.
 const TILE_PROSPECTED: usize = 13;
 
+/// In a tile record: one bit per nation (bit 0 France, bit 1 England, ...)
+/// set while the tile is still hidden from that nation, drawn black on its map.
+const TILE_HIDDEN: usize = 27;
+
 /// In a tile record: the terrain; 0 is sea.
 const TILE_TERRAIN: usize = 18;
 
@@ -309,6 +313,37 @@ impl Save {
             }
         }
         Ok(changed)
+    }
+
+    /// Uncovers every tile of the map for `nation`, land and sea, as if its
+    /// explorers and ships had been everywhere. Returns how many tiles changed.
+    pub fn explore_map(&mut self, nation: &Nation) -> Result<usize> {
+        ensure!(
+            nation.index < 8,
+            "{} has no map of its own, so it cannot be explored",
+            nation.name
+        );
+        let bit = 1u8 << nation.index;
+        let start = self.tiles()?;
+        let mut changed = 0;
+        for t in 0..TILE_COUNT {
+            let hidden = &mut self.data[start + t * TILE_SIZE + TILE_HIDDEN];
+            if *hidden & bit != 0 {
+                *hidden &= !bit;
+                changed += 1;
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Whether the tile in `row` and `column` is still hidden from `nation`.
+    pub fn is_hidden(&self, nation: &Nation, row: usize, column: usize) -> Result<bool> {
+        ensure!(
+            row < MAP_HEIGHT && column < MAP_WIDTH,
+            "there is no tile at row {row}, column {column}"
+        );
+        let r = self.tiles()? + (row * MAP_WIDTH + column) * TILE_SIZE;
+        Ok(self.data[r + TILE_HIDDEN] & (1 << nation.index) != 0)
     }
 
     /// Whether an explorer can prospect the tile in `row` and `column`.

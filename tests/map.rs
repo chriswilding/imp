@@ -41,6 +41,8 @@ fn finds_the_map_in_every_example() {
         "slot0-explored.imp",
         "detroit-before-prospecting.imp",
         "detroit-after-prospecting.imp",
+        "cuzco-before-exploring.imp",
+        "cuzco-after-exploring.imp",
     ] {
         let save = load(file);
         let player = save.player().unwrap();
@@ -125,6 +127,73 @@ fn command_line_reveal() {
     let save = Save::from_bytes(fs::read(&file).unwrap()).unwrap();
     let england = save.player().unwrap();
     assert!(save.is_prospected(england, DETROIT.0, DETROIT.1).unwrap());
+
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Two tiles near Cuzco that an English explorer uncovered.
+const CUZCO: [(usize, usize); 2] = [(21, 19), (21, 20)];
+
+#[test]
+fn exploring_near_cuzco_uncovers_tiles_for_england() {
+    let before = load("cuzco-before-exploring.imp");
+    let after = load("cuzco-after-exploring.imp");
+    let england = before.player().unwrap().clone();
+    for (row, column) in CUZCO {
+        assert!(before.is_hidden(&england, row, column).unwrap());
+        assert!(!after.is_hidden(&england, row, column).unwrap());
+    }
+}
+
+#[test]
+fn explore_uncovers_every_tile_and_changes_nothing_else() {
+    let original = fs::read(example_path("cuzco-before-exploring.imp")).unwrap();
+    let mut save = Save::from_bytes(original.clone()).unwrap();
+    let england = save.player().unwrap().clone();
+
+    let changed = save.explore_map(&england).unwrap();
+    assert!(changed > 1000, "only {changed} tiles changed");
+    for row in 0..MAP_HEIGHT {
+        for column in 0..MAP_WIDTH {
+            assert!(
+                !save.is_hidden(&england, row, column).unwrap(),
+                "{row},{column}"
+            );
+        }
+    }
+
+    // Only the hidden bytes change, and only by clearing England's bit.
+    let diffs: Vec<usize> = (0..original.len())
+        .filter(|&i| original[i] != save.bytes()[i])
+        .collect();
+    assert_eq!(diffs.len(), changed);
+    for i in diffs {
+        assert_eq!(save.bytes()[i], original[i] & !0x02, "byte {i:#x}");
+    }
+
+    assert_eq!(save.explore_map(&england).unwrap(), 0);
+}
+
+#[test]
+fn command_line_explore() {
+    let dir = std::env::temp_dir().join(format!("imp-test-explore-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("cuzco.imp");
+    fs::copy(example_path("cuzco-before-exploring.imp"), &file).unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_imp"))
+        .args(["explore", file.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(dir.join("cuzco.imp.bak").exists());
+    let save = Save::from_bytes(fs::read(&file).unwrap()).unwrap();
+    let england = save.player().unwrap();
+    assert!(!save.is_hidden(england, 0, 0).unwrap());
 
     fs::remove_dir_all(&dir).unwrap();
 }

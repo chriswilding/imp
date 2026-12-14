@@ -54,6 +54,15 @@ Like `imp set`, this backs up the original first and takes `--output` and
 If you revealed a save with an older imp that marked every land tile, run it on
 the `.bak` copy instead to get rid of the crossed-out pick axes.
 
+Uncover the whole map, land and sea, as if your explorers and ships had been
+everywhere:
+
+```sh
+imp explore slot0.imp
+```
+
+This also backs up the original first and takes `--output` and `--no-backup`.
+
 Money can be set up to 2,147,483,647 and each resource up to 32,767.
 
 Only the nation you are playing can be edited. Imp finds it on its own; if it
