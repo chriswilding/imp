@@ -56,7 +56,7 @@ fn reveal_prospects_every_tile_england_had_and_changes_nothing_else() {
     let england = save.player().unwrap().clone();
 
     let changed = save.reveal_resources(&england).unwrap();
-    assert!(changed > 1000, "only {changed} tiles changed");
+    assert!(changed > 300, "only {changed} tiles changed");
 
     for row in 0..MAP_HEIGHT {
         for column in 0..MAP_WIDTH {
@@ -68,6 +68,26 @@ fn reveal_prospects_every_tile_england_had_and_changes_nothing_else() {
             }
         }
     }
+
+    // Tiles explorers cannot prospect are left as they were.
+    let before = load("detroit-before-prospecting.imp");
+    let mut prospectable = 0;
+    for row in 0..MAP_HEIGHT {
+        for column in 0..MAP_WIDTH {
+            if save.is_prospectable(row, column).unwrap() {
+                prospectable += 1;
+                assert!(save.is_prospected(&england, row, column).unwrap());
+            } else {
+                assert_eq!(
+                    save.is_prospected(&england, row, column).unwrap(),
+                    before.is_prospected(&england, row, column).unwrap(),
+                    "{row},{column}"
+                );
+            }
+        }
+    }
+    assert!(prospectable > 500, "only {prospectable} prospectable tiles");
+    assert!(save.is_prospectable(DETROIT.0, DETROIT.1).unwrap());
 
     // Only the prospecting bytes change, and only by setting England's bit.
     let diffs: Vec<usize> = (0..original.len())

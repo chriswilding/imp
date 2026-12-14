@@ -89,6 +89,11 @@ const TILE_PROSPECTED: usize = 13;
 /// In a tile record: the terrain; 0 is sea.
 const TILE_TERRAIN: usize = 18;
 
+/// The terrains an explorer can prospect: hills, mountains, swamp and
+/// desert. In a new game the Old World's tiles of types 8, 9 and 10 start
+/// prospected by everyone; deserts are 11 and Detroit's mountains are 10.
+const PROSPECTABLE_TERRAIN: [u8; 4] = [8, 9, 10, 11];
+
 /// In a tile record: four bytes that are almost always `ff`, used to check
 /// that the tile records were found.
 const TILE_FILLER: std::ops::Range<usize> = 21..25;
@@ -280,8 +285,9 @@ impl Save {
             .context("could not find the map in this saved game")
     }
 
-    /// Marks every land tile as prospected by `nation`, so the game shows
-    /// that nation any minerals hidden there. Returns how many tiles changed.
+    /// Marks every hill, mountain, swamp and desert tile as prospected by
+    /// `nation`, so the game shows that nation any minerals hidden there.
+    /// Returns how many tiles changed.
     pub fn reveal_resources(&mut self, nation: &Nation) -> Result<usize> {
         ensure!(
             nation.index < 7,
@@ -293,7 +299,7 @@ impl Save {
         let mut changed = 0;
         for t in 0..TILE_COUNT {
             let r = start + t * TILE_SIZE;
-            if self.data[r + TILE_TERRAIN] == 0 {
+            if !PROSPECTABLE_TERRAIN.contains(&self.data[r + TILE_TERRAIN]) {
                 continue;
             }
             let mask = &mut self.data[r + TILE_PROSPECTED];
@@ -303,6 +309,16 @@ impl Save {
             }
         }
         Ok(changed)
+    }
+
+    /// Whether an explorer can prospect the tile in `row` and `column`.
+    pub fn is_prospectable(&self, row: usize, column: usize) -> Result<bool> {
+        ensure!(
+            row < MAP_HEIGHT && column < MAP_WIDTH,
+            "there is no tile at row {row}, column {column}"
+        );
+        let r = self.tiles()? + (row * MAP_WIDTH + column) * TILE_SIZE;
+        Ok(PROSPECTABLE_TERRAIN.contains(&self.data[r + TILE_TERRAIN]))
     }
 
     /// Whether `nation` has prospected the tile in `row` and `column`,
