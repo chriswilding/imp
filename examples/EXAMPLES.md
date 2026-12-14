@@ -178,3 +178,11 @@ The files for this example are detroit-before-prospecting.imp and detroit-after-
 They are the same game as slot0-explored.imp, one turn apart. During that turn an English explorer found diamonds in Detroit.
 
 The user is playing as England.
+
+## Example 7
+
+The files for this example are cuzco-before-exploring.imp and cuzco-after-exploring.imp.
+
+They are the same game as slot0-explored.imp. Between them an English explorer uncovered the tiles next to it in the province of Cuzco: before, they were black; after, a swamp, a spice orchard and a scrub forest could be seen.
+
+The user is playing as England.

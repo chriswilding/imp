@@ -44,6 +44,17 @@ enum Command {
         #[command(flatten)]
         output: OutputArgs,
     },
+    /// Uncover the whole map, land and sea, as if your explorers and ships
+    /// had been everywhere.
+    ///
+    /// Unless --output is given, the file is changed in place and the
+    /// original is first copied to <FILE>.bak.
+    Explore {
+        /// The saved game, such as slot0.imp.
+        file: PathBuf,
+        #[command(flatten)]
+        output: OutputArgs,
+    },
 }
 
 #[derive(Args)]
@@ -169,6 +180,25 @@ fn run(cli: Cli) -> Result<()> {
             let out = write_save(&file, &output, save.bytes())?;
             println!(
                 "Marked {changed} hill, mountain, swamp and desert tiles as prospected by {} in {}",
+                nation.name,
+                out.display()
+            );
+            Ok(())
+        }
+        Command::Explore { file, output } => {
+            let mut save = load(&file)?;
+            let nation = save.player()?.clone();
+            let changed = save.explore_map(&nation)?;
+            if changed == 0 {
+                println!(
+                    "{} can already see the whole map; nothing to change",
+                    nation.name
+                );
+                return Ok(());
+            }
+            let out = write_save(&file, &output, save.bytes())?;
+            println!(
+                "Uncovered {changed} tiles for {} in {}",
                 nation.name,
                 out.display()
             );
