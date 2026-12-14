@@ -42,6 +42,16 @@ wool, timber, tin, copper, iron-ore, coal, cotton, sugar-cane, tobacco, fur, hor
 fabric, lumber, paper, bronze, cast-iron, steel, refined-sugar, cigars, hats, grain,
 fish and livestock.
 
+Reveal the minerals hidden on the map, as if your explorers had prospected
+every land tile:
+
+```sh
+imp reveal slot0.imp
+```
+
+Like `imp set`, this backs up the original first and takes `--output` and
+`--no-backup`. Load the game afterwards and the minerals show on the map.
+
 Money can be set up to 2,147,483,647 and each resource up to 32,767.
 
 Only the nation you are playing can be edited. Imp finds it on its own; if it

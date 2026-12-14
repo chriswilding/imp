@@ -70,11 +70,37 @@ The resource order is:
 The forum notes this file started from listed livestock before fish; the
 example saves show fish comes first.
 
+## Map
+
+The map is 108 tiles wide and 60 tall.
+
+Near the start of the file, at offset 0x2C, is one byte per tile, row by row:
+the nation that owns the tile (0 France, 1 England, ... 21 The Pueblo), 255 for
+unowned land, or 22 and up for sea zones.
+
+The tiles themselves are 6480 records of 40 bytes, row by row. They start
+straight after a length-prefixed name (such as `Irdas`), a byte that is 0 or 1,
+and the bytes `05 00 00`. Where that is moves from save to save. In each
+record, bytes 21 to 24 are almost always `ff ff ff ff`.
+
+| Byte | Meaning |
+| --- | --- |
+| 13 | Which nations have prospected the tile: bit 0 France, bit 1 England, bit 2 Sweden, bit 3 Holland, bit 4 Portugal, bit 5 Spain. The Old World's hills and mountains start with 0x7F. |
+| 18 | Terrain. 0 is sea. |
+
+Checked with `detroit-before-prospecting.imp` and
+`detroit-after-prospecting.imp`: when an English explorer found diamonds in
+Detroit, the only change to that tile was bit 1 of byte 13. So the mineral is
+already in the save before anyone prospects, but where it is stored is not yet
+known.
+
 ## Not yet known
 
 * Whether the game reads money and resources as signed numbers. Imp writes at
   most 2,147,483,647 money and 32,767 of each resource to be safe.
 * Whether the game checks the save with a checksum. None was found, and the
   edited saves have not yet been loaded in the game.
+* Where a tile's mineral is stored, and whether setting the prospecting bit
+  on every land tile shows all the minerals in the game.
 * Whether the marker above means something. It is the same in every save seen
   so far, but if a save ever lacks it, imp stops without changing anything.
