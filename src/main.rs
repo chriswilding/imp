@@ -33,6 +33,27 @@ enum Command {
     /// file is changed in place and the original is first copied to
     /// <FILE>.bak.
     Set(SetArgs),
+    /// Reveal the minerals hidden on the map, as if your explorers had
+    /// prospected every land tile.
+    ///
+    /// Unless --output is given, the file is changed in place and the
+    /// original is first copied to <FILE>.bak.
+    Reveal {
+        /// The saved game, such as slot0.imp.
+        file: PathBuf,
+        #[command(flatten)]
+        output: OutputArgs,
+    },
+}
+
+#[derive(Args)]
+struct OutputArgs {
+    /// Write the changed game here instead of changing FILE.
+    #[arg(short, long, value_name = "PATH")]
+    output: Option<PathBuf>,
+    /// Do not copy the original to <FILE>.bak before changing it in place.
+    #[arg(long)]
+    no_backup: bool,
 }
 
 #[derive(Args)]
@@ -49,12 +70,8 @@ struct SetArgs {
     file: PathBuf,
     #[command(flatten)]
     target: Target,
-    /// Write the changed game here instead of changing FILE.
-    #[arg(short, long, value_name = "PATH")]
-    output: Option<PathBuf>,
-    /// Do not copy the original to <FILE>.bak before changing it in place.
-    #[arg(long)]
-    no_backup: bool,
+    #[command(flatten)]
+    output: OutputArgs,
     /// The amount of money.
     #[arg(long, value_name = "AMOUNT", value_parser = clap::value_parser!(u32).range(0..=MAX_MONEY as i64))]
     money: Option<u32>,
@@ -138,6 +155,25 @@ fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
         Command::Set(args) => set(args),
+        Command::Reveal { file, output } => {
+            let mut save = load(&file)?;
+            let nation = save.player()?.clone();
+            let changed = save.reveal_resources(&nation)?;
+            if changed == 0 {
+                println!(
+                    "{} has already prospected every land tile; nothing to change",
+                    nation.name
+                );
+                return Ok(());
+            }
+            let out = write_save(&file, &output, save.bytes())?;
+            println!(
+                "Marked {changed} land tiles as prospected by {} in {}",
+                nation.name,
+                out.display()
+            );
+            Ok(())
+        }
     }
 }
 
@@ -173,14 +209,7 @@ fn set(args: SetArgs) -> Result<()> {
         }
     }
 
-    let out = args.output.as_deref().unwrap_or(&args.file);
-    if args.output.is_none() && !args.no_backup {
-        let backup = backup_path(&args.file);
-        fs::copy(&args.file, &backup)
-            .with_context(|| format!("could not back up to {}", backup.display()))?;
-        println!("Backed up the original to {}", backup.display());
-    }
-    write_atomically(out, save.bytes())?;
+    let out = write_save(&args.file, &args.output, save.bytes())?;
 
     println!("Changed {} in {}:", nation.name, out.display());
     let after_money = save.money(layout);
@@ -198,6 +227,20 @@ fn set(args: SetArgs) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Writes the changed game where `output` says, backing up `file` first when
+/// it is changed in place. Returns where the game was written.
+fn write_save(file: &Path, output: &OutputArgs, bytes: &[u8]) -> Result<PathBuf> {
+    let out = output.output.clone().unwrap_or_else(|| file.to_path_buf());
+    if output.output.is_none() && !output.no_backup {
+        let backup = backup_path(file);
+        fs::copy(file, &backup)
+            .with_context(|| format!("could not back up to {}", backup.display()))?;
+        println!("Backed up the original to {}", backup.display());
+    }
+    write_atomically(&out, bytes)?;
+    Ok(out)
 }
 
 fn load(path: &Path) -> Result<Save> {

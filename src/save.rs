@@ -74,6 +74,32 @@ const MONEY_FROM_HEADER: usize = 0x52;
 /// Warehouse offset, counted from the start of [`WAREHOUSE_MARKER`].
 const RESOURCES_FROM_MARKER: usize = 0x20C;
 
+/// The map is 108 tiles wide and 60 tall.
+pub const MAP_WIDTH: usize = 108;
+pub const MAP_HEIGHT: usize = 60;
+const TILE_COUNT: usize = MAP_WIDTH * MAP_HEIGHT;
+
+/// Each tile is a 40 byte record, stored row by row.
+const TILE_SIZE: usize = 40;
+
+/// In a tile record: one bit per nation (bit 0 France, bit 1 England, ...)
+/// set once that nation has prospected the tile.
+const TILE_PROSPECTED: usize = 13;
+
+/// In a tile record: the terrain; 0 is sea.
+const TILE_TERRAIN: usize = 18;
+
+/// In a tile record: four bytes that are almost always `ff`, used to check
+/// that the tile records were found.
+const TILE_FILLER: std::ops::Range<usize> = 21..25;
+
+/// The tile records follow a length-prefixed name, a byte that is 0 or 1,
+/// and these three bytes.
+const TILES_PREFIX: [u8; 3] = [0x05, 0x00, 0x00];
+
+/// Where the tiles are searched for.
+const TILES_SEARCH_LIMIT: usize = 0x2_0000;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Resource {
     /// The name used on the command line, such as `iron-ore`.
@@ -111,6 +137,8 @@ pub struct Layout {
 pub struct Save {
     data: Vec<u8>,
     nations: Vec<Nation>,
+    /// Where the map's tile records start, if they were found.
+    tiles: Option<usize>,
 }
 
 impl Save {
@@ -125,7 +153,12 @@ impl Save {
             !nations.is_empty(),
             "no nation records were found in this saved game"
         );
-        Ok(Self { data, nations })
+        let tiles = find_tiles(&data);
+        Ok(Self {
+            data,
+            nations,
+            tiles,
+        })
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -241,6 +274,86 @@ impl Save {
         self.data[o..o + 2].copy_from_slice(&amount.to_be_bytes());
         Ok(())
     }
+
+    fn tiles(&self) -> Result<usize> {
+        self.tiles
+            .context("could not find the map in this saved game")
+    }
+
+    /// Marks every land tile as prospected by `nation`, so the game shows
+    /// that nation any minerals hidden there. Returns how many tiles changed.
+    pub fn reveal_resources(&mut self, nation: &Nation) -> Result<usize> {
+        ensure!(
+            nation.index < 7,
+            "{} cannot prospect, so its map cannot be revealed",
+            nation.name
+        );
+        let bit = 1u8 << nation.index;
+        let start = self.tiles()?;
+        let mut changed = 0;
+        for t in 0..TILE_COUNT {
+            let r = start + t * TILE_SIZE;
+            if self.data[r + TILE_TERRAIN] == 0 {
+                continue;
+            }
+            let mask = &mut self.data[r + TILE_PROSPECTED];
+            if *mask & bit == 0 {
+                *mask |= bit;
+                changed += 1;
+            }
+        }
+        Ok(changed)
+    }
+
+    /// Whether `nation` has prospected the tile in `row` and `column`,
+    /// counted from 0 at the top left.
+    pub fn is_prospected(&self, nation: &Nation, row: usize, column: usize) -> Result<bool> {
+        ensure!(
+            row < MAP_HEIGHT && column < MAP_WIDTH,
+            "there is no tile at row {row}, column {column}"
+        );
+        let r = self.tiles()? + (row * MAP_WIDTH + column) * TILE_SIZE;
+        Ok(self.data[r + TILE_PROSPECTED] & (1 << nation.index) != 0)
+    }
+}
+
+/// Finds the start of the map's tile records. The search must find exactly
+/// one place that fits.
+fn find_tiles(data: &[u8]) -> Option<usize> {
+    let limit = data.len().min(TILES_SEARCH_LIMIT);
+    let mut candidates = (0..limit.saturating_sub(TILES_PREFIX.len()))
+        .filter(|&p| data[p..p + TILES_PREFIX.len()] == TILES_PREFIX)
+        .filter(|&p| p >= 1 && data[p - 1] <= 1 && ends_name(&data[..p - 1]))
+        .map(|p| p + TILES_PREFIX.len())
+        .filter(|&t| looks_like_tiles(data, t));
+    let first = candidates.next()?;
+    candidates.next().is_none().then_some(first)
+}
+
+fn looks_like_tiles(data: &[u8], start: usize) -> bool {
+    if start + TILE_COUNT * TILE_SIZE > data.len() {
+        return false;
+    }
+    let filled = (0..TILE_COUNT)
+        .filter(|t| {
+            let r = start + t * TILE_SIZE;
+            data[r + TILE_FILLER.start..r + TILE_FILLER.end]
+                .iter()
+                .all(|&b| b == 0xff)
+        })
+        .count();
+    filled * 10 >= TILE_COUNT * 9
+}
+
+/// Whether `data` ends with a length-prefixed name of letters and spaces.
+fn ends_name(data: &[u8]) -> bool {
+    (3..=32).any(|len| {
+        data.len() > len
+            && data[data.len() - len - 1] as usize == len
+            && data[data.len() - len..]
+                .iter()
+                .all(|b| b.is_ascii_alphabetic() || *b == b' ')
+    })
 }
 
 /// Finds the great powers' records: `len name len name index(u16 le) ff ff`.

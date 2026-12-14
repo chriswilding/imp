@@ -170,3 +170,11 @@ The user has the following resources:
 * 9983 grain
 * 9999 livestock
 * 9740 fish
+
+## Example 6
+
+The files for this example are detroit-before-prospecting.imp and detroit-after-prospecting.imp.
+
+They are the same game as slot0-explored.imp, one turn apart. During that turn an English explorer found diamonds in Detroit.
+
+The user is playing as England.
