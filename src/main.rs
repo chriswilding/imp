@@ -34,7 +34,7 @@ enum Command {
     /// <FILE>.bak.
     Set(SetArgs),
     /// Reveal the minerals hidden on the map, as if your explorers had
-    /// prospected every land tile.
+    /// prospected every hill, mountain, swamp and desert.
     ///
     /// Unless --output is given, the file is changed in place and the
     /// original is first copied to <FILE>.bak.
@@ -161,14 +161,14 @@ fn run(cli: Cli) -> Result<()> {
             let changed = save.reveal_resources(&nation)?;
             if changed == 0 {
                 println!(
-                    "{} has already prospected every land tile; nothing to change",
+                    "{} has already prospected every hill, mountain, swamp and desert; nothing to change",
                     nation.name
                 );
                 return Ok(());
             }
             let out = write_save(&file, &output, save.bytes())?;
             println!(
-                "Marked {changed} land tiles as prospected by {} in {}",
+                "Marked {changed} hill, mountain, swamp and desert tiles as prospected by {} in {}",
                 nation.name,
                 out.display()
             );

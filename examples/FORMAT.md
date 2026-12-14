@@ -86,7 +86,7 @@ record, bytes 21 to 24 are almost always `ff ff ff ff`.
 | Byte | Meaning |
 | --- | --- |
 | 13 | Which nations have prospected the tile: bit 0 France, bit 1 England, bit 2 Sweden, bit 3 Holland, bit 4 Portugal, bit 5 Spain. The Old World's hills and mountains start with 0x7F. |
-| 18 | Terrain. 0 is sea. |
+| 18 | Terrain. 0 is sea. 8, 9, 10 and 11 are the four terrains explorers can prospect: hills, mountains, swamp and desert. 11 is desert and Detroit's mountains are 10; which of 8 and 9 is hills and which swamp is not yet known. |
 
 Checked with `detroit-before-prospecting.imp` and
 `detroit-after-prospecting.imp`: when an English explorer found diamonds in
@@ -100,7 +100,8 @@ known.
   most 2,147,483,647 money and 32,767 of each resource to be safe.
 * Whether the game checks the save with a checksum. None was found, and the
   edited saves have not yet been loaded in the game.
-* Where a tile's mineral is stored, and whether setting the prospecting bit
-  on every land tile shows all the minerals in the game.
+* Where a tile's mineral is stored. Setting the prospecting bit does show the
+  minerals in the game (checked by Chris); setting it on terrain explorers
+  cannot prospect shows a crossed-out pick axe there.
 * Whether the marker above means something. It is the same in every save seen
   so far, but if a save ever lacks it, imp stops without changing anything.
