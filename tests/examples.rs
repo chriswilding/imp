@@ -207,6 +207,10 @@ fn rejects_values_out_of_range() {
     let mut save = load("slot0.imp");
     let layout = save.layout(&save.player().unwrap().clone()).unwrap();
     assert!(save.set_money(layout, u32::MAX).is_err());
+    // 6,710,886 breaks the research spending buttons in game.
+    assert!(save.set_money(layout, 6_710_886).is_err());
+    assert!(save.set_money(layout, 5_368_711).is_err());
+    assert!(save.set_money(layout, 5_368_710).is_ok());
     assert!(save.set_resource(layout, 0, 40_000).is_err());
 }
 
