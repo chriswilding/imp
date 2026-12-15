@@ -50,9 +50,12 @@ pub const GREAT_POWERS: [&str; 6] = [
     "France", "England", "Sweden", "Holland", "Portugal", "Spain",
 ];
 
-/// The largest treasury the editor will write. The game may treat the
-/// number as signed, so values above `i32::MAX` are refused.
-pub const MAX_MONEY: u32 = i32::MAX as u32;
+/// The largest treasury the editor will write. The save holds money as a
+/// 32 bit number, but in game the buttons that raise research spending stop
+/// working with too much money. Tested in game: 5,368,710 works and
+/// 6,710,886 breaks them, so the editor stays at the highest amount known to
+/// work.
+pub const MAX_MONEY: u32 = 5_368_710;
 
 /// The largest stock of one resource the editor will write. The game may
 /// treat the number as signed, so values above `i16::MAX` are refused.

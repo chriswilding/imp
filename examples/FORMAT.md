@@ -101,8 +101,12 @@ of byte 27 was cleared on them.
 
 ## Not yet known
 
-* Whether the game reads money and resources as signed numbers. Imp writes at
-  most 2,147,483,647 money and 32,767 of each resource to be safe.
+* Whether the game reads resources as signed numbers. Imp writes at most
+  32,767 of each resource to be safe.
+* Exactly how much money the game can handle. With too much, the buttons that
+  raise research spending stop working. Tested in game: up to 5,368,710 works,
+  and 6,710,886, 7,158,278, 8,388,607 and 10,000,000 break them. Imp writes at
+  most 5,368,710.
 * Whether the game checks the save with a checksum. None was found, and the
   edited saves have not yet been loaded in the game.
 * Where a tile's mineral is stored. Setting the prospecting bit does show the

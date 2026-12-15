@@ -63,7 +63,8 @@ imp explore slot0.imp
 
 This also backs up the original first and takes `--output` and `--no-backup`.
 
-Money can be set up to 2,147,483,647 and each resource up to 32,767.
+Money can be set up to 5,368,710 and each resource up to 32,767. With more
+money than that, the game's buttons that raise research spending stop working.
 
 Only the nation you are playing can be edited. Imp finds it on its own; if it
 ever cannot, name it with `--country England` (or France, Sweden, Holland,
