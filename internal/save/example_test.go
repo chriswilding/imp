@@ -5,7 +5,7 @@ import (
 	"log"
 	"os"
 
-	"github.com/chriswilding/imp/go/save"
+	"github.com/chriswilding/imp/internal/save"
 )
 
 func Example() {

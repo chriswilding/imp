@@ -8,27 +8,29 @@ import (
 	"path/filepath"
 )
 
-// output is where a command writes the changed save.
-type output struct {
+// writeFlags are the flags of a command that changes a saved game: where to
+// write it, and whether to back it up first.
+type writeFlags struct {
 	path     string
 	noBackup bool
 }
 
-func (o *output) register(fs *flag.FlagSet) {
-	fs.StringVar(&o.path, "o", "", "write the changed game to `PATH` instead of changing FILE")
-	fs.BoolVar(&o.noBackup, "no-backup", false, "do not copy FILE to FILE.bak before changing it")
+func (w *writeFlags) setFlags(f *flag.FlagSet) {
+	f.StringVar(&w.path, "o", "", "write the changed game to `path` instead of changing the file")
+	f.BoolVar(&w.noBackup, "no_backup", false, "do not copy the file to FILE.bak before changing it")
 }
 
-// write writes data to o.path, or else to file after backing file up. It
-// returns the path written.
-func (o *output) write(file string, data []byte, stdout io.Writer) (string, error) {
-	if o.path != "" {
-		return o.path, writeFile(o.path, data)
+// write writes data to w.path if it is set, or else to file after copying
+// file to file.bak. It prints where it made the backup to stdout, and
+// returns the path it wrote.
+func (w *writeFlags) write(stdout io.Writer, file string, data []byte) (string, error) {
+	if w.path != "" {
+		return w.path, writeFile(w.path, data)
 	}
-	if !o.noBackup {
+	if !w.noBackup {
 		backup := file + ".bak"
 		if err := copyFile(backup, file); err != nil {
-			return "", fmt.Errorf("backing up: %w", err)
+			return "", fmt.Errorf("back up %s: %w", file, err)
 		}
 		fmt.Fprintln(stdout, "Backed up the original to", backup)
 	}
@@ -63,6 +65,7 @@ func writeFile(path string, data []byte) (err error) {
 	return os.Rename(f.Name(), path)
 }
 
+// copyFile copies the file src to dst.
 func copyFile(dst, src string) error {
 	in, err := os.Open(src)
 	if err != nil {
