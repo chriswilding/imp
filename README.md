@@ -4,7 +4,8 @@ Imp is an Imperialism 2 saved game editor.
 
 It can change the amount of money and/or resources you have in a saved game.
 
-There is also a Go version in [`go/`](go/README.md) that does the same things.
+There are two versions that do the same things: one in Rust and one in Go.
+See [The Go version](#the-go-version) below for the Go one.
 
 ## Install
 
@@ -80,3 +81,34 @@ cargo test
 
 The tests read the example saves in `examples/`. The file format is described in
 [`examples/FORMAT.md`](examples/FORMAT.md).
+
+## The Go version
+
+The Go version is `main.go` and the other `.go` files in this folder, with the
+save format in `internal/save`. It writes exactly the same saves as the Rust
+version. You need Go 1.24 or later. From this folder:
+
+```sh
+go install
+```
+
+This puts `imp` in `$(go env GOPATH)/bin`, usually `~/go/bin`.
+
+Its flags use single dashes and underscores, and go before the file name:
+
+```sh
+imp show slot0.imp
+imp set -money 100000 -coal 50 -iron_ore 80 slot0.imp
+imp set -all_resources 99 -horses 10 slot0.imp
+imp reveal slot0.imp
+imp explore slot0.imp
+```
+
+Use `-o new.imp` to write the changed game to another file, or `-no_backup` to
+skip the `.bak` copy. Run `imp help set` for every flag.
+
+To test it:
+
+```sh
+go test ./...
+```

@@ -37,9 +37,9 @@ const (
 	MaxStock = 32_767
 )
 
-// GreatPowers are the nations a human can play, in the order a save holds
+// greatPowers are the nations a human can play, in the order a save holds
 // them.
-var GreatPowers = []string{"France", "England", "Sweden", "Holland", "Portugal", "Spain"}
+var greatPowers = []string{"France", "England", "Sweden", "Holland", "Portugal", "Spain"}
 
 var (
 	// ErrNotSave is returned by [Parse] for data that is not an
@@ -95,13 +95,14 @@ func Parse(data []byte) (*Game, error) {
 		return nil, ErrNotSave
 	}
 	g := &Game{data: data, tiles: findTiles(data)}
-	for i := 0; i < len(data); i++ {
+	for i := 0; i < len(data); {
 		n, ok := g.nationAt(i)
 		if !ok {
+			i++
 			continue
 		}
 		g.nations = append(g.nations, n)
-		i = n.body - 1
+		i = n.body
 	}
 	if len(g.nations) == 0 {
 		return nil, fmt.Errorf("%w: no nation records found", ErrNotSave)
@@ -144,17 +145,24 @@ func (g *Game) Player() (*Nation, error) {
 	if player == nil {
 		return nil, ErrNoPlayer
 	}
-	return player, player.err
+	if player.err != nil {
+		return nil, player.err
+	}
+	return player, nil
 }
 
 // Nation returns the great power called name, ignoring case.
 func (g *Game) Nation(name string) (*Nation, error) {
 	for _, n := range g.nations {
-		if strings.EqualFold(n.Name, strings.TrimSpace(name)) {
-			return n, n.err
+		if !strings.EqualFold(n.Name, strings.TrimSpace(name)) {
+			continue
 		}
+		if n.err != nil {
+			return nil, n.err
+		}
+		return n, nil
 	}
-	return nil, fmt.Errorf("%w: %q (want one of %s)", ErrUnknownNation, name, strings.Join(GreatPowers, ", "))
+	return nil, fmt.Errorf("%w: %q (want one of %s)", ErrUnknownNation, name, strings.Join(greatPowers, ", "))
 }
 
 // nationAt reads the header of a great power's record at offset start:
@@ -176,7 +184,7 @@ func (g *Game) nationAt(start int) (*Nation, bool) {
 		return nil, false
 	}
 	name := strings.TrimLeft(string(raw), " ")
-	if !slices.Contains(GreatPowers, name) {
+	if !slices.Contains(greatPowers, name) {
 		return nil, false
 	}
 	return &Nation{
@@ -192,7 +200,7 @@ func (g *Game) nationAt(start int) (*Nation, bool) {
 // isName reports whether b holds only ASCII letters and spaces.
 func isName(b []byte) bool {
 	for _, c := range b {
-		if c != ' ' && (c|0x20 < 'a' || c|0x20 > 'z') {
+		if c != ' ' && (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
 			return false
 		}
 	}

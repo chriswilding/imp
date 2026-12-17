@@ -1,9 +1,6 @@
 package save
 
-import (
-	"strconv"
-	"strings"
-)
+import "strconv"
 
 // A Resource is one of the goods a nation keeps in its warehouse.
 type Resource int
@@ -54,10 +51,4 @@ func (r Resource) String() string {
 		return "Resource(" + strconv.Itoa(int(r)) + ")"
 	}
 	return resourceNames[r]
-}
-
-// Key returns the resource's name in lower case with dashes for spaces, such
-// as "iron-ore", for use on a command line.
-func (r Resource) Key() string {
-	return strings.ReplaceAll(strings.ToLower(r.String()), " ", "-")
 }
