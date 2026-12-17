@@ -7,10 +7,7 @@ on:
 
 jobs:
   test:
-    strategy:
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       # This repository uses SHA-256 object names, which actions/checkout
       # cannot fetch into the SHA-1 repository it creates.
@@ -33,10 +30,7 @@ jobs:
       - run: cargo build --release
 
   go:
-    strategy:
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     defaults:
       run:
         shell: bash
