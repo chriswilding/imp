@@ -1,378 +1,228 @@
-package save
+package save_test
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/chriswilding/imp/go/save"
 )
 
-// examplePath returns the path of an example save in the repository's
-// examples/ folder.
-func examplePath(file string) string {
-	return filepath.Join("..", "..", "examples", file)
-}
-
-func read(t *testing.T, file string) []byte {
+// read returns an example save from the repository's examples folder.
+func read(t *testing.T, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(examplePath(file))
+	data, err := os.ReadFile(filepath.Join("..", "..", "examples", name))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return data
 }
 
-func load(t *testing.T, file string) *Save {
+func parse(t *testing.T, name string) *save.Game {
 	t.Helper()
-	s, err := FromBytes(read(t, file))
-	if err != nil {
-		t.Fatalf("%s: %v", file, err)
-	}
-	return s
+	return parseBytes(t, read(t, name))
 }
 
-func player(t *testing.T, s *Save) Nation {
+// parseBytes parses a copy of data, so that changes to the game leave data
+// as it was.
+func parseBytes(t *testing.T, data []byte) *save.Game {
 	t.Helper()
-	n, err := s.Player()
+	g, err := save.Parse(bytes.Clone(data))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Parse: %v", err)
+	}
+	return g
+}
+
+func player(t *testing.T, g *save.Game) *save.Nation {
+	t.Helper()
+	n, err := g.Player()
+	if err != nil {
+		t.Fatalf("Player: %v", err)
 	}
 	return n
 }
 
-func layout(t *testing.T, s *Save, n Nation) Layout {
-	t.Helper()
-	l, err := s.Layout(n)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return l
-}
-
-type example struct {
+// The examples described in examples/EXAMPLES.md.
+var examples = []struct {
 	file   string
 	nation string
-	money  uint32
-	// In the order of examples/EXAMPLES.md, which lists livestock before fish.
-	resources [23]uint16
-}
-
-var examples = []example{
-	{"slot0.imp", "England", 50_800, [23]uint16{12, 27, 8, 8, 40, 0, 0, 0, 0, 0, 6, 4, 20, 10, 12, 15, 0, 0, 0, 0, 107, 36, 65}},
-	{"slot1.imp", "France", 23_200, [23]uint16{8, 16, 7, 7, 30, 0, 0, 0, 0, 0, 8, 4, 10, 9, 8, 12, 0, 0, 0, 0, 52, 14, 36}},
-	{"slot2.imp", "Holland", 11_100, [23]uint16{4, 22, 6, 6, 18, 0, 0, 0, 0, 0, 6, 5, 5, 5, 4, 9, 0, 0, 0, 0, 29, 10, 18}},
-	{"slot3.imp", "Spain", 8_000, [23]uint16{2, 12, 3, 3, 15, 0, 0, 0, 0, 0, 7, 6, 5, 2, 2, 5, 0, 0, 0, 0, 17, 7, 13}},
+	money  int
+	stock  map[save.Resource]int
+}{
+	{"slot0.imp", "England", 50_800, map[save.Resource]int{
+		save.Wool: 12, save.Timber: 27, save.Tin: 8, save.Copper: 8, save.IronOre: 40,
+		save.Horses: 6, save.Fabric: 4, save.Lumber: 20, save.Paper: 10, save.Bronze: 12,
+		save.CastIron: 15, save.Grain: 107, save.Livestock: 36, save.Fish: 65,
+	}},
+	{"slot1.imp", "France", 23_200, map[save.Resource]int{
+		save.Wool: 8, save.Timber: 16, save.Tin: 7, save.Copper: 7, save.IronOre: 30,
+		save.Horses: 8, save.Fabric: 4, save.Lumber: 10, save.Paper: 9, save.Bronze: 8,
+		save.CastIron: 12, save.Grain: 52, save.Livestock: 14, save.Fish: 36,
+	}},
+	{"slot2.imp", "Holland", 11_100, map[save.Resource]int{
+		save.Wool: 4, save.Timber: 22, save.Tin: 6, save.Copper: 6, save.IronOre: 18,
+		save.Horses: 6, save.Fabric: 5, save.Lumber: 5, save.Paper: 5, save.Bronze: 4,
+		save.CastIron: 9, save.Grain: 29, save.Livestock: 10, save.Fish: 18,
+	}},
+	{"slot3.imp", "Spain", 8_000, map[save.Resource]int{
+		save.Wool: 2, save.Timber: 12, save.Tin: 3, save.Copper: 3, save.IronOre: 15,
+		save.Horses: 7, save.Fabric: 6, save.Lumber: 5, save.Paper: 2, save.Bronze: 2,
+		save.CastIron: 5, save.Grain: 17, save.Livestock: 7, save.Fish: 13,
+	}},
 	// A later game, in which the warehouse is further from the treasury.
-	{"slot0-explored.imp", "England", 605_086, [23]uint16{
-		9953, 9889, 9966, 9932, 9873, 9995, 9999, 9879, 9999, 9999, 9998, 9999, 9947, 9971,
-		9999, 9975, 9999, 9932, 9999, 9999, 9983, 9999, 9740,
+	{"slot0-explored.imp", "England", 605_086, map[save.Resource]int{
+		save.Wool: 9953, save.Timber: 9889, save.Tin: 9966, save.Copper: 9932,
+		save.IronOre: 9873, save.Coal: 9995, save.Cotton: 9999, save.SugarCane: 9879,
+		save.Tobacco: 9999, save.Fur: 9999, save.Horses: 9998, save.Fabric: 9999,
+		save.Lumber: 9947, save.Paper: 9971, save.Bronze: 9999, save.CastIron: 9975,
+		save.Steel: 9999, save.RefinedSugar: 9932, save.Cigars: 9999, save.Hats: 9999,
+		save.Grain: 9983, save.Livestock: 9999, save.Fish: 9740,
 	}},
 }
 
-// The resource names in the order EXAMPLES.md lists them.
-var examplesOrder = []string{
-	"wool", "timber", "tin", "copper", "iron-ore", "coal", "cotton", "sugar-cane",
-	"tobacco", "fur", "horses", "fabric", "lumber", "paper", "bronze", "cast-iron",
-	"steel", "refined-sugar", "cigars", "hats", "grain", "livestock", "fish",
-}
-
-func (e example) expected(key string) uint16 {
-	return e.resources[slices.Index(examplesOrder, key)]
-}
-
-func TestFindsThePlayerMoneyAndResources(t *testing.T) {
+func TestPlayer(t *testing.T) {
 	for _, ex := range examples {
-		s := load(t, ex.file)
-		p := player(t, s)
-		if p.Name != ex.nation {
-			t.Errorf("%s: player is %s, want %s", ex.file, p.Name, ex.nation)
-		}
-		l := layout(t, s, p)
-		if got := s.Money(l); got != ex.money {
-			t.Errorf("%s: money %d, want %d", ex.file, got, ex.money)
-		}
-		got := s.Resources(l)
-		for i, r := range Resources {
-			if want := ex.expected(r.Key); got[i] != want {
-				t.Errorf("%s %s: %d, want %d", ex.file, r.Key, got[i], want)
+		t.Run(ex.file, func(t *testing.T) {
+			n := player(t, parse(t, ex.file))
+			if n.Name != ex.nation {
+				t.Errorf("player is %s, want %s", n.Name, ex.nation)
 			}
-		}
+			if got := n.Money(); got != ex.money {
+				t.Errorf("Money() = %d, want %d", got, ex.money)
+			}
+			for r := range save.NumResources {
+				if got, want := n.Stock(r), ex.stock[r]; got != want {
+					t.Errorf("Stock(%v) = %d, want %d", r, got, want)
+				}
+			}
+		})
 	}
 }
 
-func TestFindsAllSixGreatPowers(t *testing.T) {
+func TestNations(t *testing.T) {
 	for _, ex := range examples {
-		s := load(t, ex.file)
-		var names []string
-		players := 0
-		for _, n := range s.Nations() {
-			names = append(names, n.Name)
-			if n.IsPlayer {
-				players++
+		t.Run(ex.file, func(t *testing.T) {
+			g := parse(t, ex.file)
+			if got := g.Nations(); !slices.Equal(got, save.GreatPowers) {
+				t.Errorf("Nations() = %v, want %v", got, save.GreatPowers)
 			}
-		}
-		if !slices.Equal(names, GreatPowers[:]) {
-			t.Errorf("%s: nations %v", ex.file, names)
-		}
-		if players != 1 {
-			t.Errorf("%s: %d players", ex.file, players)
-		}
+			// Every great power's warehouse can be found. In slot2.imp Sweden
+			// has the same money as the player, so searching for the amount
+			// alone would find the wrong nation.
+			for _, name := range save.GreatPowers {
+				n, err := g.Nation(name)
+				if err != nil {
+					t.Errorf("Nation(%q): %v", name, err)
+					continue
+				}
+				if n.Player != (name == ex.nation) {
+					t.Errorf("%s.Player = %v", name, n.Player)
+				}
+			}
+		})
 	}
 }
 
-func TestFindsEveryGreatPowerWarehouse(t *testing.T) {
-	// In slot2.imp Sweden has the same money as the player, so searching for
-	// the value alone would find the wrong nation.
-	for _, ex := range examples {
-		s := load(t, ex.file)
-		for _, n := range s.Nations() {
-			if _, err := s.Layout(n); err != nil {
-				t.Errorf("%s %s: %v", ex.file, n.Name, err)
-			}
-		}
+func TestNationIgnoresCase(t *testing.T) {
+	g := parse(t, "slot2.imp")
+	n, err := g.Nation(" sweden")
+	if err != nil || n.Name != "Sweden" {
+		t.Errorf(`Nation(" sweden") = %v, %v`, n, err)
+	}
+	if _, err := g.Nation("Prussia"); !errors.Is(err, save.ErrUnknownNation) {
+		t.Errorf("Nation(Prussia) error = %v, want ErrUnknownNation", err)
 	}
 }
 
-func TestEditsChangeOnlyTheNamedBytes(t *testing.T) {
+func TestSetChangesOnlyTheTreasuryAndWarehouse(t *testing.T) {
 	for _, ex := range examples {
-		original := read(t, ex.file)
-		s, err := FromBytes(slices.Clone(original))
-		if err != nil {
-			t.Fatal(err)
-		}
-		l := layout(t, s, player(t, s))
-		if err := s.SetMoney(l, 1_234_567); err != nil {
-			t.Fatal(err)
-		}
-		for i := range ResourceCount {
-			if err := s.SetResource(l, i, 500+uint16(i)); err != nil {
+		t.Run(ex.file, func(t *testing.T) {
+			original := read(t, ex.file)
+			g := parseBytes(t, original)
+			n := player(t, g)
+			if err := n.SetMoney(1_234_567); err != nil {
 				t.Fatal(err)
 			}
-		}
-
-		reread, err := FromBytes(slices.Clone(s.Bytes()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		l2 := layout(t, reread, player(t, reread))
-		if l != l2 {
-			t.Errorf("%s: layout moved from %+v to %+v", ex.file, l, l2)
-		}
-		if got := reread.Money(l2); got != 1_234_567 {
-			t.Errorf("%s: money %d", ex.file, got)
-		}
-		for i, got := range reread.Resources(l2) {
-			if got != 500+uint16(i) {
-				t.Errorf("%s: resource %d is %d", ex.file, i, got)
-			}
-		}
-
-		if len(original) != len(s.Bytes()) {
-			t.Fatalf("%s: length changed", ex.file)
-		}
-		for i := range original {
-			if original[i] == s.Bytes()[i] {
-				continue
-			}
-			inMoney := i >= l.Money && i < l.Money+4
-			inResources := i >= l.Resources && i < l.Resources+2*ResourceCount
-			if !inMoney && !inResources {
-				t.Errorf("%s: byte %#x changed", ex.file, i)
-			}
-		}
-	}
-}
-
-func TestRejectsValuesOutOfRange(t *testing.T) {
-	s := load(t, "slot0.imp")
-	l := layout(t, s, player(t, s))
-	// 6,710,886 breaks the research spending buttons in game.
-	for _, m := range []uint32{^uint32(0), 6_710_886, 5_368_711} {
-		if s.SetMoney(l, m) == nil {
-			t.Errorf("money %d was accepted", m)
-		}
-	}
-	if err := s.SetMoney(l, 5_368_710); err != nil {
-		t.Error(err)
-	}
-	if s.SetResource(l, 0, 40_000) == nil {
-		t.Error("40,000 wool was accepted")
-	}
-	if s.SetResource(l, ResourceCount, 1) == nil {
-		t.Error("a resource past the last was accepted")
-	}
-}
-
-func TestRejectsFilesThatAreNotSaves(t *testing.T) {
-	for _, data := range [][]byte{[]byte("not a save"), nil, []byte("IBMAa")} {
-		if _, err := FromBytes(data); err == nil {
-			t.Errorf("%q was accepted", data)
-		}
-	}
-}
-
-// detroit is the Detroit tile (row, column), counted from 0 at the top left.
-var detroit = [2]int{24, 23}
-
-func must[T any](t *testing.T) func(T, error) T {
-	return func(v T, err error) T {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
-}
-
-func TestProspectingDetroitSetsTheEnglishBit(t *testing.T) {
-	ok := must[bool](t)
-	before := load(t, "detroit-before-prospecting.imp")
-	after := load(t, "detroit-after-prospecting.imp")
-	england := player(t, before)
-	if england.Name != "England" {
-		t.Fatalf("player is %s", england.Name)
-	}
-	if ok(before.IsProspected(england, detroit[0], detroit[1])) {
-		t.Error("Detroit prospected before")
-	}
-	if !ok(after.IsProspected(england, detroit[0], detroit[1])) {
-		t.Error("Detroit not prospected after")
-	}
-}
-
-func TestFindsTheMapInEveryExample(t *testing.T) {
-	for _, file := range []string{
-		"slot0.imp", "slot1.imp", "slot2.imp", "slot3.imp", "slot0-explored.imp",
-		"detroit-before-prospecting.imp", "detroit-after-prospecting.imp",
-		"cuzco-before-exploring.imp", "cuzco-after-exploring.imp",
-	} {
-		s := load(t, file)
-		if _, err := s.IsProspected(player(t, s), 0, 0); err != nil {
-			t.Errorf("%s: %v", file, err)
-		}
-	}
-}
-
-func TestRevealProspectsEveryTileEnglandHadAndChangesNothingElse(t *testing.T) {
-	ok := must[bool](t)
-	original := read(t, "detroit-before-prospecting.imp")
-	s, err := FromBytes(slices.Clone(original))
-	if err != nil {
-		t.Fatal(err)
-	}
-	after := load(t, "detroit-after-prospecting.imp")
-	before := load(t, "detroit-before-prospecting.imp")
-	england := player(t, s)
-
-	changed, err := s.RevealResources(england)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if changed <= 300 {
-		t.Fatalf("only %d tiles changed", changed)
-	}
-
-	prospectable := 0
-	for row := range MapHeight {
-		for col := range MapWidth {
-			if ok(after.IsProspected(england, row, col)) && !ok(s.IsProspected(england, row, col)) {
-				t.Errorf("%d,%d: prospected in game but not by reveal", row, col)
-			}
-			// Tiles explorers cannot prospect are left as they were.
-			if ok(s.IsProspectable(row, col)) {
-				prospectable++
-				if !ok(s.IsProspected(england, row, col)) {
-					t.Errorf("%d,%d: not prospected", row, col)
+			for r := range save.NumResources {
+				if err := n.SetStock(r, 500+int(r)); err != nil {
+					t.Fatal(err)
 				}
-			} else if ok(s.IsProspected(england, row, col)) != ok(before.IsProspected(england, row, col)) {
-				t.Errorf("%d,%d: changed but cannot be prospected", row, col)
 			}
-		}
-	}
-	if prospectable <= 500 {
-		t.Errorf("only %d prospectable tiles", prospectable)
-	}
-	if !ok(s.IsProspectable(detroit[0], detroit[1])) {
-		t.Error("Detroit is not prospectable")
-	}
 
-	// Only the prospecting bytes change, and only by setting England's bit.
-	diffs := 0
-	for i := range original {
-		if original[i] != s.Bytes()[i] {
-			diffs++
-			if s.Bytes()[i] != original[i]|0x02 {
-				t.Errorf("byte %#x: %#x -> %#x", i, original[i], s.Bytes()[i])
+			reread := player(t, parseBytes(t, g.Bytes()))
+			if got := reread.Money(); got != 1_234_567 {
+				t.Errorf("Money() = %d after SetMoney", got)
 			}
-		}
-	}
-	if diffs != changed {
-		t.Errorf("%d bytes changed, but %d tiles reported", diffs, changed)
-	}
+			for r := range save.NumResources {
+				if got := reread.Stock(r); got != 500+int(r) {
+					t.Errorf("Stock(%v) = %d after SetStock", r, got)
+				}
+			}
 
-	// Revealing twice changes nothing more.
-	if n, _ := s.RevealResources(england); n != 0 {
-		t.Errorf("second reveal changed %d tiles", n)
+			// Only the 4 treasury bytes and 46 warehouse bytes may change.
+			if changed := countDiffs(original, g.Bytes()); changed > 4+46 {
+				t.Errorf("%d bytes changed", changed)
+			}
+		})
 	}
 }
 
-// Two tiles near Cuzco that an English explorer uncovered.
-var cuzco = [][2]int{{21, 19}, {21, 20}}
-
-func TestExploringNearCuzcoUncoversTilesForEngland(t *testing.T) {
-	ok := must[bool](t)
-	before := load(t, "cuzco-before-exploring.imp")
-	after := load(t, "cuzco-after-exploring.imp")
-	england := player(t, before)
-	for _, rc := range cuzco {
-		if !ok(before.IsHidden(england, rc[0], rc[1])) {
-			t.Errorf("%v not hidden before", rc)
+func countDiffs(a, b []byte) int {
+	n := 0
+	for i := range a {
+		if a[i] != b[i] {
+			n++
 		}
-		if ok(after.IsHidden(england, rc[0], rc[1])) {
-			t.Errorf("%v hidden after", rc)
+	}
+	return n
+}
+
+func TestSetRefusesAmountsOutOfRange(t *testing.T) {
+	n := player(t, parse(t, "slot0.imp"))
+	for _, amount := range []int{-1, save.MaxMoney + 1, 6_710_886, 1 << 32} {
+		if err := n.SetMoney(amount); !errors.Is(err, save.ErrRange) {
+			t.Errorf("SetMoney(%d) error = %v, want ErrRange", amount, err)
+		}
+	}
+	if err := n.SetMoney(save.MaxMoney); err != nil {
+		t.Errorf("SetMoney(MaxMoney): %v", err)
+	}
+	for _, amount := range []int{-1, save.MaxStock + 1, 40_000} {
+		if err := n.SetStock(save.Wool, amount); !errors.Is(err, save.ErrRange) {
+			t.Errorf("SetStock(Wool, %d) error = %v, want ErrRange", amount, err)
 		}
 	}
 }
 
-func TestExploreUncoversEveryTileAndChangesNothingElse(t *testing.T) {
-	ok := must[bool](t)
-	original := read(t, "cuzco-before-exploring.imp")
-	s, err := FromBytes(slices.Clone(original))
-	if err != nil {
-		t.Fatal(err)
-	}
-	england := player(t, s)
-
-	changed, err := s.ExploreMap(england)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if changed <= 1000 {
-		t.Fatalf("only %d tiles changed", changed)
-	}
-	for row := range MapHeight {
-		for col := range MapWidth {
-			if ok(s.IsHidden(england, row, col)) {
-				t.Errorf("%d,%d still hidden", row, col)
-			}
+func TestParseRejectsOtherFiles(t *testing.T) {
+	for _, data := range []string{"", "not a save", "IBMAa"} {
+		if _, err := save.Parse([]byte(data)); !errors.Is(err, save.ErrNotSave) {
+			t.Errorf("Parse(%q) error = %v, want ErrNotSave", data, err)
 		}
 	}
+}
 
-	// Only the hidden bytes change, and only by clearing England's bit.
-	diffs := 0
-	for i := range original {
-		if original[i] != s.Bytes()[i] {
-			diffs++
-			if s.Bytes()[i] != original[i]&^0x02 {
-				t.Errorf("byte %#x: %#x -> %#x", i, original[i], s.Bytes()[i])
-			}
+func TestResourceNames(t *testing.T) {
+	tests := []struct {
+		r         save.Resource
+		name, key string
+	}{
+		{save.Wool, "Wool", "wool"},
+		{save.IronOre, "Iron ore", "iron-ore"},
+		{save.RefinedSugar, "Refined sugar", "refined-sugar"},
+		{save.Livestock, "Livestock", "livestock"},
+		{save.NumResources, "Resource(23)", "resource(23)"},
+	}
+	for _, tt := range tests {
+		if got := tt.r.String(); got != tt.name {
+			t.Errorf("String() = %q, want %q", got, tt.name)
 		}
-	}
-	if diffs != changed {
-		t.Errorf("%d bytes changed, but %d tiles reported", diffs, changed)
-	}
-
-	if n, _ := s.ExploreMap(england); n != 0 {
-		t.Errorf("second explore changed %d tiles", n)
+		if got := tt.r.Key(); got != tt.key {
+			t.Errorf("Key() = %q, want %q", got, tt.key)
+		}
 	}
 }

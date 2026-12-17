@@ -10,32 +10,22 @@ import (
 	"github.com/chriswilding/imp/go/save"
 )
 
-func examplePath(file string) string {
-	return filepath.Join("..", "..", "..", "examples", file)
+func example(name string) string {
+	return filepath.Join("..", "..", "..", "examples", name)
 }
 
 // copyExample copies an example save into a temporary folder and returns
-// its new path.
-func copyExample(t *testing.T, file, as string) string {
+// the copy's path.
+func copyExample(t *testing.T, name string) string {
 	t.Helper()
-	data, err := os.ReadFile(examplePath(file))
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), as)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	path := filepath.Join(t.TempDir(), name)
+	if err := copyFile(path, example(name)); err != nil {
 		t.Fatal(err)
 	}
 	return path
 }
 
-func imp(args ...string) (string, error) {
-	var out, errOut bytes.Buffer
-	err := run(args, &out, &errOut)
-	return out.String() + errOut.String(), err
-}
-
-func mustRead(t *testing.T, path string) []byte {
+func readFile(t *testing.T, path string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -44,134 +34,150 @@ func mustRead(t *testing.T, path string) []byte {
 	return data
 }
 
-func loadFile(t *testing.T, path string) *save.Save {
+// imp runs a command and returns what it printed.
+func imp(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	s, err := save.FromBytes(mustRead(t, path))
+	var out bytes.Buffer
+	err := run(args, &out, &out)
+	return out.String(), err
+}
+
+func player(t *testing.T, path string) (*save.Game, *save.Nation) {
+	t.Helper()
+	g, err := save.Parse(readFile(t, path))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	n, err := g.Player()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g, n
 }
 
 func TestSetAndShow(t *testing.T) {
-	file := copyExample(t, "slot0.imp", "slot0.imp")
-
-	// Flags may come before or after the file, as with the Rust version.
-	if out, err := imp("set", file, "--money", "99999", "--all-resources", "50", "--coal", "7"); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	file := copyExample(t, "slot0.imp")
+	if out, err := imp(t, "set", "-money", "99999", "-all-resources", "50", "-coal", "7", file); err != nil {
+		t.Fatalf("set: %v\n%s", err, out)
 	}
-	if !bytes.Equal(mustRead(t, file+".bak"), mustRead(t, examplePath("slot0.imp"))) {
+	if !bytes.Equal(readFile(t, file+".bak"), readFile(t, example("slot0.imp"))) {
 		t.Error("the backup is not the original")
 	}
 
-	out, err := imp("show", file)
+	out, err := imp(t, "show", file)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("show: %v", err)
 	}
 	for _, want := range []string{
-		"Playing as England",
-		"Money: $99,999",
+		"Playing as England\n",
+		"Money: $99,999\n",
 		"Coal                7",
 		"Wool               50",
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("show does not say %q:\n%s", want, out)
+			t.Errorf("show output lacks %q:\n%s", want, out)
 		}
-	}
-
-	if _, err := imp("set", file); err == nil {
-		t.Error("set with nothing to change succeeded")
 	}
 }
 
-func TestSetFlagsBeforeFileAndOutput(t *testing.T) {
-	file := copyExample(t, "slot1.imp", "slot1.imp")
-	dest := filepath.Join(filepath.Dir(file), "new.imp")
-	if out, err := imp("set", "--wool", "123", "--output", dest, file); err != nil {
+func TestSetOutput(t *testing.T) {
+	file := copyExample(t, "slot1.imp")
+	dest := filepath.Join(t.TempDir(), "new.imp")
+	if out, err := imp(t, "set", "-wool", "123", "-o", dest, file); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if !bytes.Equal(mustRead(t, file), mustRead(t, examplePath("slot1.imp"))) {
+	if !bytes.Equal(readFile(t, file), readFile(t, example("slot1.imp"))) {
 		t.Error("the original was changed")
 	}
 	if _, err := os.Stat(file + ".bak"); err == nil {
-		t.Error("a backup was made although --output was given")
+		t.Error("a backup was made although -o was given")
 	}
-	s := loadFile(t, dest)
-	p, _ := s.Player()
-	l, _ := s.Layout(p)
-	if got := s.Resources(l)[0]; got != 123 {
-		t.Errorf("wool is %d", got)
+	if _, n := player(t, dest); n.Stock(save.Wool) != 123 {
+		t.Errorf("wool is %d, want 123", n.Stock(save.Wool))
 	}
 }
 
-func TestRefusesToChangeComputerNations(t *testing.T) {
-	file := copyExample(t, "slot2.imp", "slot2.imp")
-	if _, err := imp("set", file, "--country", "Sweden", "--money", "1"); err == nil {
-		t.Error("changing Sweden succeeded")
+func TestSetErrors(t *testing.T) {
+	tests := []struct {
+		name      string
+		file      string
+		args      []string
+		fileFirst bool
+	}{
+		{"nothing to change", "slot0.imp", nil, false},
+		{"computer nation", "slot2.imp", []string{"-country", "Sweden", "-money", "1"}, false},
+		{"too much money", "slot0.imp", []string{"-money", "5368711"}, false},
+		{"negative money", "slot0.imp", []string{"-money", "-1"}, false},
+		{"too much wool", "slot0.imp", []string{"-wool", "32768"}, false},
+		{"not a number", "slot0.imp", []string{"-all-resources", "lots"}, false},
+		{"flags after file", "slot0.imp", []string{"-money", "1"}, true},
 	}
-	if !bytes.Equal(mustRead(t, file), mustRead(t, examplePath("slot2.imp"))) {
-		t.Error("the save was changed")
-	}
-}
-
-func TestRefusesAmountsOutOfRange(t *testing.T) {
-	file := copyExample(t, "slot0.imp", "slot0.imp")
-	for _, args := range [][]string{
-		{"--money", "5368711"},
-		{"--money", "-1"},
-		{"--wool", "32768"},
-		{"--all-resources", "lots"},
-	} {
-		if _, err := imp(append([]string{"set", file}, args...)...); err == nil {
-			t.Errorf("%v was accepted", args)
-		}
-	}
-	if !bytes.Equal(mustRead(t, file), mustRead(t, examplePath("slot0.imp"))) {
-		t.Error("the save was changed")
-	}
-}
-
-func TestReveal(t *testing.T) {
-	file := copyExample(t, "detroit-before-prospecting.imp", "detroit.imp")
-	if out, err := imp("reveal", file); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	if !bytes.Equal(mustRead(t, file+".bak"), mustRead(t, examplePath("detroit-before-prospecting.imp"))) {
-		t.Error("the backup is not the original")
-	}
-	s := loadFile(t, file)
-	england, _ := s.Player()
-	if ok, err := s.IsProspected(england, 24, 23); err != nil || !ok {
-		t.Errorf("Detroit not prospected: %v", err)
-	}
-}
-
-func TestExplore(t *testing.T) {
-	file := copyExample(t, "cuzco-before-exploring.imp", "cuzco.imp")
-	if out, err := imp("explore", file); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	if _, err := os.Stat(file + ".bak"); err != nil {
-		t.Error("no backup was made")
-	}
-	s := loadFile(t, file)
-	england, _ := s.Player()
-	if hidden, err := s.IsHidden(england, 0, 0); err != nil || hidden {
-		t.Errorf("tile 0,0 still hidden: %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			file := copyExample(t, tt.file)
+			args := append([]string{"set"}, tt.args...)
+			args = append(args, file)
+			if tt.fileFirst {
+				args = append([]string{"set", file}, tt.args...)
+			}
+			if _, err := imp(t, args...); err == nil {
+				t.Error("succeeded")
+			}
+			if !bytes.Equal(readFile(t, file), readFile(t, example(tt.file))) {
+				t.Error("the save was changed")
+			}
+		})
 	}
 }
 
 func TestEveryResourceHasAFlag(t *testing.T) {
-	file := copyExample(t, "slot0.imp", "slot0.imp")
-	for _, r := range save.Resources {
-		if out, err := imp("set", file, "--no-backup", "--"+r.Key, "1"); err != nil {
-			t.Errorf("--%s: %v\n%s", r.Key, err, out)
+	file := copyExample(t, "slot0.imp")
+	for r := range save.NumResources {
+		if out, err := imp(t, "set", "-no-backup", "-"+r.Key(), "1", file); err != nil {
+			t.Errorf("-%s: %v\n%s", r.Key(), err, out)
 		}
 	}
 }
 
+func TestReveal(t *testing.T) {
+	file := copyExample(t, "detroit-before-prospecting.imp")
+	if out, err := imp(t, "reveal", file); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !bytes.Equal(readFile(t, file+".bak"), readFile(t, example("detroit-before-prospecting.imp"))) {
+		t.Error("the backup is not the original")
+	}
+	g, england := player(t, file)
+	m, err := g.Map()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Tile(24, 23).ProspectedBy(england) {
+		t.Error("Detroit is not prospected")
+	}
+}
+
+func TestExplore(t *testing.T) {
+	file := copyExample(t, "cuzco-before-exploring.imp")
+	if out, err := imp(t, "explore", file); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	g, england := player(t, file)
+	m, err := g.Map()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Tile(0, 0).HiddenFrom(england) {
+		t.Error("the top left tile is still hidden")
+	}
+	if out, _ := imp(t, "explore", file); !strings.Contains(out, "nothing to change") {
+		t.Errorf("exploring twice said %q", out)
+	}
+}
+
 func TestThousands(t *testing.T) {
-	for n, want := range map[uint32]string{0: "0", 800: "800", 50800: "50,800", 2147483647: "2,147,483,647"} {
+	tests := map[int]string{0: "0", 800: "800", 50_800: "50,800", 605_086: "605,086", 2_147_483_647: "2,147,483,647"}
+	for n, want := range tests {
 		if got := thousands(n); got != want {
 			t.Errorf("thousands(%d) = %q, want %q", n, got, want)
 		}
