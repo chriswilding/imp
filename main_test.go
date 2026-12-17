@@ -5,10 +5,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/subcommands"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/chriswilding/imp/internal/save"
 )
@@ -22,18 +23,14 @@ func examplePath(name string) string {
 func copyExample(t *testing.T, name string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), name)
-	if err := copyFile(path, examplePath(name)); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, copyFile(path, examplePath(name)))
 	return path
 }
 
 func readFile(t *testing.T, path string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return data
 }
 
@@ -45,64 +42,48 @@ func imp(args ...string) (subcommands.ExitStatus, string) {
 	return status, out.String()
 }
 
+// requireSuccess runs the command line in args and stops the test unless it
+// succeeds. It returns what the command printed.
+func requireSuccess(t *testing.T, args ...string) string {
+	t.Helper()
+	status, out := imp(args...)
+	require.Equal(t, subcommands.ExitSuccess, status, "imp %v printed:\n%s", args, out)
+	return out
+}
+
 // player parses the saved game in path and returns it with the nation being
 // played.
 func player(t *testing.T, path string) (*save.Game, *save.Nation) {
 	t.Helper()
 	g, err := save.Parse(readFile(t, path))
-	if err != nil {
-		t.Fatalf("save.Parse(%s) failed: %v", path, err)
-	}
+	require.NoError(t, err, "save.Parse(%s)", path)
 	n, err := g.Player()
-	if err != nil {
-		t.Fatalf("Player() failed: %v", err)
-	}
+	require.NoError(t, err, "Player()")
 	return g, n
 }
 
 func TestSetAndShow(t *testing.T) {
 	file := copyExample(t, "slot0.imp")
-	args := []string{"set", "-money", "99999", "-all_resources", "50", "-coal", "7", file}
-	if status, out := imp(args...); status != subcommands.ExitSuccess {
-		t.Fatalf("imp %v = %v, want success; output:\n%s", args, status, out)
-	}
-	if !bytes.Equal(readFile(t, file+".bak"), readFile(t, examplePath("slot0.imp"))) {
-		t.Errorf("imp %v: the backup differs from the original", args)
-	}
+	requireSuccess(t, "set", "-money", "99999", "-all_resources", "50", "-coal", "7", file)
+	assert.Equal(t, readFile(t, examplePath("slot0.imp")), readFile(t, file+".bak"), "backup")
 
-	status, out := imp("show", file)
-	if status != subcommands.ExitSuccess {
-		t.Fatalf("imp show = %v, want success; output:\n%s", status, out)
-	}
-	for _, want := range []string{
-		"Playing as England\n",
-		"Money: $99,999\n",
-		"Coal                7",
-		"Wool               50",
-		"(-iron_ore)",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("imp show printed:\n%s\nwant it to contain %q", out, want)
-		}
-	}
+	out := requireSuccess(t, "show", file)
+	assert.Contains(t, out, "Playing as England\n")
+	assert.Contains(t, out, "Money: $99,999\n")
+	assert.Contains(t, out, "Coal                7")
+	assert.Contains(t, out, "Wool               50")
+	assert.Contains(t, out, "(-iron_ore)")
 }
 
 func TestSetOutput(t *testing.T) {
 	file := copyExample(t, "slot1.imp")
 	dest := filepath.Join(t.TempDir(), "new.imp")
-	args := []string{"set", "-wool", "123", "-o", dest, file}
-	if status, out := imp(args...); status != subcommands.ExitSuccess {
-		t.Fatalf("imp %v = %v, want success; output:\n%s", args, status, out)
-	}
-	if !bytes.Equal(readFile(t, file), readFile(t, examplePath("slot1.imp"))) {
-		t.Errorf("imp %v changed %s", args, file)
-	}
-	if _, err := os.Stat(file + ".bak"); err == nil {
-		t.Errorf("imp %v made a backup, want none", args)
-	}
-	if _, n := player(t, dest); n.Stock(save.Wool) != 123 {
-		t.Errorf("after imp %v, Stock(Wool) = %d, want 123", args, n.Stock(save.Wool))
-	}
+	requireSuccess(t, "set", "-wool", "123", "-o", dest, file)
+
+	assert.Equal(t, readFile(t, examplePath("slot1.imp")), readFile(t, file), "the original")
+	assert.NoFileExists(t, file+".bak")
+	_, n := player(t, dest)
+	assert.Equal(t, 123, n.Stock(save.Wool), "Stock(Wool)")
 }
 
 func TestSetFails(t *testing.T) {
@@ -124,68 +105,50 @@ func TestSetFails(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			file := copyExample(t, tt.file)
 			args := append(append([]string{"set"}, tt.args...), file)
-			if status, out := imp(args...); status != tt.want {
-				t.Errorf("imp %v = %v, want %v; output:\n%s", args, status, tt.want, out)
-			}
-			if !bytes.Equal(readFile(t, file), readFile(t, examplePath(tt.file))) {
-				t.Errorf("imp %v changed the save", args)
-			}
+			status, out := imp(args...)
+			assert.Equal(t, tt.want, status, "imp %v printed:\n%s", args, out)
+			assert.Equal(t, readFile(t, examplePath(tt.file)), readFile(t, file), "the save after imp %v", args)
 		})
 	}
 }
 
 func TestSetFlagsAfterFile(t *testing.T) {
 	file := copyExample(t, "slot0.imp")
-	args := []string{"set", file, "-money", "1"}
-	if status, _ := imp(args...); status != subcommands.ExitUsageError {
-		t.Errorf("imp %v = %v, want %v", args, status, subcommands.ExitUsageError)
-	}
+	status, _ := imp("set", file, "-money", "1")
+	assert.Equal(t, subcommands.ExitUsageError, status)
 }
 
 func TestSetEveryResource(t *testing.T) {
 	file := copyExample(t, "slot0.imp")
 	for r := range save.NumResources {
 		args := []string{"set", "-no_backup", "-" + flagName(r), "1", file}
-		if status, out := imp(args...); status != subcommands.ExitSuccess {
-			t.Errorf("imp %v = %v, want success; output:\n%s", args, status, out)
-		}
+		status, out := imp(args...)
+		assert.Equal(t, subcommands.ExitSuccess, status, "imp %v printed:\n%s", args, out)
 	}
 }
 
 func TestReveal(t *testing.T) {
 	file := copyExample(t, "detroit-before-prospecting.imp")
-	if status, out := imp("reveal", file); status != subcommands.ExitSuccess {
-		t.Fatalf("imp reveal = %v, want success; output:\n%s", status, out)
-	}
-	if !bytes.Equal(readFile(t, file+".bak"), readFile(t, examplePath("detroit-before-prospecting.imp"))) {
-		t.Error("imp reveal: the backup differs from the original")
-	}
+	requireSuccess(t, "reveal", file)
+	assert.Equal(t, readFile(t, examplePath("detroit-before-prospecting.imp")), readFile(t, file+".bak"), "backup")
+
 	g, england := player(t, file)
 	m, err := g.Map()
-	if err != nil {
-		t.Fatalf("Map() failed: %v", err)
-	}
-	if !m.Tile(24, 23).ProspectedBy(england) {
-		t.Error("after imp reveal, Tile(24, 23).ProspectedBy(England) = false, want true")
-	}
+	require.NoError(t, err, "Map()")
+	assert.True(t, m.Tile(24, 23).ProspectedBy(england), "Tile(24, 23).ProspectedBy(England)")
 }
 
 func TestExplore(t *testing.T) {
 	file := copyExample(t, "cuzco-before-exploring.imp")
-	if status, out := imp("explore", file); status != subcommands.ExitSuccess {
-		t.Fatalf("imp explore = %v, want success; output:\n%s", status, out)
-	}
+	requireSuccess(t, "explore", file)
+
 	g, england := player(t, file)
 	m, err := g.Map()
-	if err != nil {
-		t.Fatalf("Map() failed: %v", err)
-	}
-	if m.Tile(0, 0).HiddenFrom(england) {
-		t.Error("after imp explore, Tile(0, 0).HiddenFrom(England) = true, want false")
-	}
-	if _, out := imp("explore", file); !strings.Contains(out, "nothing to change") {
-		t.Errorf("imp explore a second time printed %q, want it to say there is nothing to change", out)
-	}
+	require.NoError(t, err, "Map()")
+	assert.False(t, m.Tile(0, 0).HiddenFrom(england), "Tile(0, 0).HiddenFrom(England)")
+
+	out := requireSuccess(t, "explore", file)
+	assert.Contains(t, out, "nothing to change", "imp explore a second time")
 }
 
 func TestThousands(t *testing.T) {
@@ -200,8 +163,6 @@ func TestThousands(t *testing.T) {
 		{2_147_483_647, "2,147,483,647"},
 	}
 	for _, tt := range tests {
-		if got := thousands(tt.n); got != tt.want {
-			t.Errorf("thousands(%d) = %q, want %q", tt.n, got, tt.want)
-		}
+		assert.Equal(t, tt.want, thousands(tt.n), "thousands(%d)", tt.n)
 	}
 }
