@@ -2,11 +2,12 @@ package save
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // readExample returns an example save from the repository's examples
@@ -14,28 +15,22 @@ import (
 func readExample(t *testing.T, name string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "examples", name))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return data
 }
 
-// parseExample parses a copy of an example save.
+// parseExample parses an example save.
 func parseExample(t *testing.T, name string) *Game {
 	t.Helper()
 	g, err := Parse(readExample(t, name))
-	if err != nil {
-		t.Fatalf("Parse(%s) failed: %v", name, err)
-	}
+	require.NoError(t, err, "Parse(%s)", name)
 	return g
 }
 
 func mustPlayer(t *testing.T, g *Game) *Nation {
 	t.Helper()
 	n, err := g.Player()
-	if err != nil {
-		t.Fatalf("Player() failed: %v", err)
-	}
+	require.NoError(t, err, "Player()")
 	return n
 }
 
@@ -105,16 +100,10 @@ func TestPlayer(t *testing.T) {
 	for _, ex := range examples {
 		t.Run(ex.file, func(t *testing.T) {
 			n := mustPlayer(t, parseExample(t, ex.file))
-			if n.Name != ex.nation {
-				t.Errorf("Player().Name = %q, want %q", n.Name, ex.nation)
-			}
-			if got := n.Money(); got != ex.money {
-				t.Errorf("Money() = %d, want %d", got, ex.money)
-			}
+			assert.Equal(t, ex.nation, n.Name, "Player().Name")
+			assert.Equal(t, ex.money, n.Money(), "Money()")
 			for r := range NumResources {
-				if got, want := n.Stock(r), ex.stock[r]; got != want {
-					t.Errorf("Stock(%v) = %d, want %d", r, got, want)
-				}
+				assert.Equal(t, ex.stock[r], n.Stock(r), "Stock(%v)", r)
 			}
 		})
 	}
@@ -124,20 +113,14 @@ func TestNations(t *testing.T) {
 	for _, ex := range examples {
 		t.Run(ex.file, func(t *testing.T) {
 			g := parseExample(t, ex.file)
-			if got := g.Nations(); !slices.Equal(got, greatPowers) {
-				t.Errorf("Nations() = %v, want %v", got, greatPowers)
-			}
+			assert.Equal(t, greatPowers, g.Nations(), "Nations()")
 			// Every great power's warehouse can be found. In slot2.imp Sweden
 			// has the same money as the player, so searching for the amount
 			// alone would find the wrong nation.
 			for _, name := range greatPowers {
 				n, err := g.Nation(name)
-				if err != nil {
-					t.Errorf("Nation(%q) failed: %v", name, err)
-					continue
-				}
-				if got, want := n.Player, name == ex.nation; got != want {
-					t.Errorf("Nation(%q).Player = %v, want %v", name, got, want)
+				if assert.NoError(t, err, "Nation(%q)", name) {
+					assert.Equal(t, name == ex.nation, n.Player, "Nation(%q).Player", name)
 				}
 			}
 		})
@@ -158,12 +141,12 @@ func TestNation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		n, err := g.Nation(tt.name)
-		if !errors.Is(err, tt.wantErr) {
-			t.Errorf("Nation(%q) error = %v, want %v", tt.name, err, tt.wantErr)
+		if tt.wantErr != nil {
+			assert.ErrorIs(t, err, tt.wantErr, "Nation(%q)", tt.name)
 			continue
 		}
-		if err == nil && n.Name != tt.want {
-			t.Errorf("Nation(%q).Name = %q, want %q", tt.name, n.Name, tt.want)
+		if assert.NoError(t, err, "Nation(%q)", tt.name) {
+			assert.Equal(t, tt.want, n.Name, "Nation(%q).Name", tt.name)
 		}
 	}
 }
@@ -174,35 +157,25 @@ func TestSetMoneyAndSetStock(t *testing.T) {
 			original := readExample(t, ex.file)
 			g := parseExample(t, ex.file)
 			n := mustPlayer(t, g)
-			if err := n.SetMoney(1_234_567); err != nil {
-				t.Fatalf("SetMoney(1234567) failed: %v", err)
-			}
+			require.NoError(t, n.SetMoney(1_234_567), "SetMoney(1234567)")
 			for r := range NumResources {
-				if err := n.SetStock(r, 500+int(r)); err != nil {
-					t.Fatalf("SetStock(%v, %d) failed: %v", r, 500+int(r), err)
-				}
+				require.NoError(t, n.SetStock(r, 500+int(r)), "SetStock(%v, %d)", r, 500+int(r))
 			}
 
 			reread, err := Parse(bytes.Clone(g.Bytes()))
-			if err != nil {
-				t.Fatalf("Parse(changed save) failed: %v", err)
-			}
+			require.NoError(t, err, "Parse(changed save)")
 			n2 := mustPlayer(t, reread)
-			if got := n2.Money(); got != 1_234_567 {
-				t.Errorf("Money() after SetMoney(1234567) = %d, want 1234567", got)
-			}
+			assert.Equal(t, 1_234_567, n2.Money(), "Money() after SetMoney")
 			for r := range NumResources {
-				if got, want := n2.Stock(r), 500+int(r); got != want {
-					t.Errorf("Stock(%v) after SetStock = %d, want %d", r, got, want)
-				}
+				assert.Equal(t, 500+int(r), n2.Stock(r), "Stock(%v) after SetStock", r)
 			}
 
 			// Only the treasury and the warehouse change.
 			for i := range original {
 				inMoney := i >= n.money && i < n.money+moneySize
 				inWarehouse := i >= n.warehouse && i < n.warehouse+warehouseSize
-				if original[i] != g.Bytes()[i] && !inMoney && !inWarehouse {
-					t.Errorf("byte %#x changed from %#02x to %#02x", i, original[i], g.Bytes()[i])
+				if !inMoney && !inWarehouse {
+					assert.Equal(t, original[i], g.Bytes()[i], "byte %#x", i)
 				}
 			}
 		})
@@ -213,25 +186,18 @@ func TestSetOutOfRange(t *testing.T) {
 	n := mustPlayer(t, parseExample(t, "slot0.imp"))
 	// 6,710,886 breaks the research spending buttons in game.
 	for _, amount := range []int{-1, MaxMoney + 1, 6_710_886, 1 << 32} {
-		if err := n.SetMoney(amount); !errors.Is(err, ErrRange) {
-			t.Errorf("SetMoney(%d) = %v, want %v", amount, err, ErrRange)
-		}
+		assert.ErrorIs(t, n.SetMoney(amount), ErrRange, "SetMoney(%d)", amount)
 	}
-	if err := n.SetMoney(MaxMoney); err != nil {
-		t.Errorf("SetMoney(%d) = %v, want nil", MaxMoney, err)
-	}
+	assert.NoError(t, n.SetMoney(MaxMoney), "SetMoney(%d)", MaxMoney)
 	for _, amount := range []int{-1, MaxStock + 1, 40_000} {
-		if err := n.SetStock(Wool, amount); !errors.Is(err, ErrRange) {
-			t.Errorf("SetStock(Wool, %d) = %v, want %v", amount, err, ErrRange)
-		}
+		assert.ErrorIs(t, n.SetStock(Wool, amount), ErrRange, "SetStock(Wool, %d)", amount)
 	}
 }
 
 func TestParseNotSave(t *testing.T) {
 	for _, data := range []string{"", "not a save", "IBMAa"} {
-		if _, err := Parse([]byte(data)); !errors.Is(err, ErrNotSave) {
-			t.Errorf("Parse(%q) error = %v, want %v", data, err, ErrNotSave)
-		}
+		_, err := Parse([]byte(data))
+		assert.ErrorIs(t, err, ErrNotSave, "Parse(%q)", data)
 	}
 }
 
@@ -247,8 +213,6 @@ func TestResourceString(t *testing.T) {
 		{NumResources, "Resource(23)"},
 	}
 	for _, tt := range tests {
-		if got := tt.r.String(); got != tt.want {
-			t.Errorf("Resource(%d).String() = %q, want %q", int(tt.r), got, tt.want)
-		}
+		assert.Equal(t, tt.want, tt.r.String(), "Resource(%d).String()", int(tt.r))
 	}
 }
