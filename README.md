@@ -4,6 +4,8 @@ Imp is an Imperialism 2 saved game editor.
 
 It can change the amount of money and/or resources you have in a saved game.
 
+There is also a Go version in [`go/`](go/README.md) that does the same things.
+
 ## Install
 
 You need Rust (install it from https://rustup.rs). Then, from this folder:
