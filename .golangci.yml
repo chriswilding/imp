@@ -1,0 +1,33 @@
+version: "2"
+
+linters:
+  # The standard set (errcheck, govet, ineffassign, staticcheck, unused),
+  # plus these.
+  enable:
+    - errorlint # errors.Is and errors.As instead of == and type assertions
+    - gocritic # common mistakes and simplifications
+    - misspell # spelling in comments and strings
+    - revive # golint's successor: names, doc comments, error strings
+    - testifylint # testify used correctly: require vs assert, argument order
+    - unconvert # needless type conversions
+    - unparam # function parameters that are always the same
+    - usetesting # t.TempDir and friends in tests
+  settings:
+    errcheck:
+      # A command line tool has nowhere to report a failed write to its
+      # own output.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    misspell:
+      locale: UK
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/chriswilding/imp

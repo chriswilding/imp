@@ -28,7 +28,7 @@ every hill, mountain, swamp and desert.
 `
 }
 
-func (c *revealCmd) SetFlags(f *flag.FlagSet) { c.writeFlags.setFlags(f) }
+func (c *revealCmd) SetFlags(f *flag.FlagSet) { c.setFlags(f) }
 
 func (c *revealCmd) Execute(_ context.Context, f *flag.FlagSet, _ ...any) subcommands.ExitStatus {
 	return c.execute(f, c.reveal)
@@ -69,7 +69,7 @@ everywhere.
 `
 }
 
-func (c *exploreCmd) SetFlags(f *flag.FlagSet) { c.writeFlags.setFlags(f) }
+func (c *exploreCmd) SetFlags(f *flag.FlagSet) { c.setFlags(f) }
 
 func (c *exploreCmd) Execute(_ context.Context, f *flag.FlagSet, _ ...any) subcommands.ExitStatus {
 	return c.execute(f, c.explore)

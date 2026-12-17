@@ -107,8 +107,12 @@ imp explore slot0.imp
 Use `-o new.imp` to write the changed game to another file, or `-no_backup` to
 skip the `.bak` copy. Run `imp help set` for every flag.
 
-To test it:
+To test and lint it (install golangci-lint from https://golangci-lint.run):
 
 ```sh
 go test ./...
+golangci-lint run
 ```
+
+The linters are configured in `.golangci.yml`, and CI runs them on every pull
+request. `golangci-lint fmt` formats the code.

@@ -130,24 +130,26 @@ func TestNations(t *testing.T) {
 func TestNation(t *testing.T) {
 	g := parseExample(t, "slot2.imp")
 	tests := []struct {
+		desc    string
 		name    string
 		want    string
 		wantErr error
 	}{
-		{name: "Sweden", want: "Sweden"},
-		{name: " sweden", want: "Sweden"},
-		{name: "HOLLAND", want: "Holland"},
-		{name: "Prussia", wantErr: ErrUnknownNation},
+		{desc: "Exact", name: "Sweden", want: "Sweden"},
+		{desc: "LowerCaseWithSpace", name: " sweden", want: "Sweden"},
+		{desc: "UpperCase", name: "HOLLAND", want: "Holland"},
+		{desc: "NotAGreatPower", name: "Prussia", wantErr: ErrUnknownNation},
 	}
 	for _, tt := range tests {
-		n, err := g.Nation(tt.name)
-		if tt.wantErr != nil {
-			assert.ErrorIs(t, err, tt.wantErr, "Nation(%q)", tt.name)
-			continue
-		}
-		if assert.NoError(t, err, "Nation(%q)", tt.name) {
+		t.Run(tt.desc, func(t *testing.T) {
+			n, err := g.Nation(tt.name)
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr, "Nation(%q)", tt.name)
+				return
+			}
+			require.NoError(t, err, "Nation(%q)", tt.name)
 			assert.Equal(t, tt.want, n.Name, "Nation(%q).Name", tt.name)
-		}
+		})
 	}
 }
 
@@ -186,11 +188,11 @@ func TestSetOutOfRange(t *testing.T) {
 	n := mustPlayer(t, parseExample(t, "slot0.imp"))
 	// 6,710,886 breaks the research spending buttons in game.
 	for _, amount := range []int{-1, MaxMoney + 1, 6_710_886, 1 << 32} {
-		assert.ErrorIs(t, n.SetMoney(amount), ErrRange, "SetMoney(%d)", amount)
+		require.ErrorIs(t, n.SetMoney(amount), ErrRange, "SetMoney(%d)", amount)
 	}
-	assert.NoError(t, n.SetMoney(MaxMoney), "SetMoney(%d)", MaxMoney)
+	require.NoError(t, n.SetMoney(MaxMoney), "SetMoney(%d)", MaxMoney)
 	for _, amount := range []int{-1, MaxStock + 1, 40_000} {
-		assert.ErrorIs(t, n.SetStock(Wool, amount), ErrRange, "SetStock(Wool, %d)", amount)
+		require.ErrorIs(t, n.SetStock(Wool, amount), ErrRange, "SetStock(Wool, %d)", amount)
 	}
 }
 

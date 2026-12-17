@@ -42,7 +42,7 @@ func (c *setCmd) SetFlags(f *flag.FlagSet) {
 	for r := range save.NumResources {
 		f.IntVar(&c.stock[r], flagName(r), 0, "set the `amount` of "+strings.ToLower(r.String()))
 	}
-	c.writeFlags.setFlags(f)
+	c.setFlags(f)
 }
 
 func (c *setCmd) Execute(_ context.Context, f *flag.FlagSet, _ ...any) subcommands.ExitStatus {
