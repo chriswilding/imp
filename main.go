@@ -11,7 +11,7 @@ reveals the minerals hidden on the map, and uncovers the whole map:
 	imp explore slot0.imp
 
 Set, reveal and explore change the file in place, first copying it to
-slot0.imp.bak. Use -o to write the changed game to another file instead,
+slot0.imp.bak unless that backup already exists. Use -o to write the changed game to another file instead,
 or -no_backup to skip the copy.
 
 Run "imp help COMMAND" for a command's flags.
@@ -20,6 +20,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -86,4 +87,42 @@ func load(path string) (*save.Game, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return g, nil
+}
+
+// played returns the nation being played, which is the only one imp
+// changes. If imp cannot tell which nation that is, name says; otherwise
+// name, if given, must be the nation imp found.
+func played(g *save.Game, name string) (*save.Nation, error) {
+	if name == "" {
+		return nation(g, "")
+	}
+	n, err := g.Nation(name)
+	if err != nil {
+		return nil, err
+	}
+	p, err := g.Player()
+	switch {
+	case errors.Is(err, save.ErrNoPlayer):
+		// Either no nation looks like the player, and name settles it, or
+		// more than one does, and name must be one of them.
+		if !n.Player && anyPlayer(g) {
+			return nil, fmt.Errorf("%s is a computer nation; only the nation being played can be changed", n.Name)
+		}
+		return n, nil
+	case err != nil:
+		return nil, err
+	case p != n:
+		return nil, fmt.Errorf("%s is a computer nation; only the nation being played, %s, can be changed", n.Name, p.Name)
+	}
+	return n, nil
+}
+
+// anyPlayer reports whether any nation in g looks like the player.
+func anyPlayer(g *save.Game) bool {
+	for _, name := range g.Nations() {
+		if n, err := g.Nation(name); err == nil && n.Player {
+			return true
+		}
+	}
+	return false
 }

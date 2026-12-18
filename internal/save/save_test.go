@@ -196,6 +196,21 @@ func TestSetOutOfRange(t *testing.T) {
 	}
 }
 
+func TestCheck(t *testing.T) {
+	for _, amount := range []int{0, MaxMoney} {
+		require.NoError(t, CheckMoney(amount), "CheckMoney(%d)", amount)
+	}
+	for _, amount := range []int{-1, MaxMoney + 1} {
+		require.ErrorIs(t, CheckMoney(amount), ErrRange, "CheckMoney(%d)", amount)
+	}
+	for _, amount := range []int{0, MaxStock} {
+		require.NoError(t, CheckStock(Coal, amount), "CheckStock(Coal, %d)", amount)
+	}
+	for _, amount := range []int{-1, MaxStock + 1} {
+		require.ErrorIs(t, CheckStock(Coal, amount), ErrRange, "CheckStock(Coal, %d)", amount)
+	}
+}
+
 func TestParseNotSave(t *testing.T) {
 	for _, data := range []string{"", "not a save", "IBMAa"} {
 		_, err := Parse([]byte(data))

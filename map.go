@@ -15,6 +15,7 @@ import (
 type revealCmd struct {
 	streams
 	writeFlags
+	country string
 }
 
 func (*revealCmd) Name() string     { return "reveal" }
@@ -28,14 +29,17 @@ every hill, mountain, swamp and desert.
 `
 }
 
-func (c *revealCmd) SetFlags(f *flag.FlagSet) { c.setFlags(f) }
+func (c *revealCmd) SetFlags(f *flag.FlagSet) {
+	f.StringVar(&c.country, "country", "", "the `nation` being played, if imp cannot tell")
+	c.setFlags(f)
+}
 
 func (c *revealCmd) Execute(_ context.Context, f *flag.FlagSet, _ ...any) subcommands.ExitStatus {
 	return c.execute(f, c.reveal)
 }
 
 func (c *revealCmd) reveal(file string) error {
-	g, n, m, err := loadMap(file)
+	g, n, m, err := loadMap(file, c.country)
 	if err != nil {
 		return err
 	}
@@ -56,6 +60,7 @@ func (c *revealCmd) reveal(file string) error {
 type exploreCmd struct {
 	streams
 	writeFlags
+	country string
 }
 
 func (*exploreCmd) Name() string     { return "explore" }
@@ -69,14 +74,17 @@ everywhere.
 `
 }
 
-func (c *exploreCmd) SetFlags(f *flag.FlagSet) { c.setFlags(f) }
+func (c *exploreCmd) SetFlags(f *flag.FlagSet) {
+	f.StringVar(&c.country, "country", "", "the `nation` being played, if imp cannot tell")
+	c.setFlags(f)
+}
 
 func (c *exploreCmd) Execute(_ context.Context, f *flag.FlagSet, _ ...any) subcommands.ExitStatus {
 	return c.execute(f, c.explore)
 }
 
 func (c *exploreCmd) explore(file string) error {
-	g, n, m, err := loadMap(file)
+	g, n, m, err := loadMap(file, c.country)
 	if err != nil {
 		return err
 	}
@@ -94,13 +102,14 @@ func (c *exploreCmd) explore(file string) error {
 }
 
 // loadMap loads the saved game in path, and returns it with the nation being
-// played and the map.
-func loadMap(path string) (*save.Game, *save.Nation, *save.Map, error) {
+// played and the map. country names the nation being played if imp cannot
+// tell.
+func loadMap(path, country string) (*save.Game, *save.Nation, *save.Map, error) {
 	g, err := load(path)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	n, err := nation(g, "")
+	n, err := played(g, country)
 	if err != nil {
 		return nil, nil, nil, err
 	}
