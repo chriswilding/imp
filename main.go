@@ -2,17 +2,22 @@
 Imp is an Imperialism 2 saved game editor.
 
 It shows and changes the money and resources of the nation being played,
-reveals the minerals hidden on the map, and uncovers the whole map:
+reveals the minerals hidden on the map, uncovers the whole map, and
+compares two saves:
 
 	imp show slot0.imp
 	imp set -money 100000 -coal 50 -iron_ore 80 slot0.imp
 	imp set -all_resources 99 -horses 10 slot0.imp
 	imp reveal slot0.imp
 	imp explore slot0.imp
+	imp diff before.imp after.imp
 
 Set, reveal and explore change the file in place, first copying it to
 slot0.imp.bak unless that backup already exists. Use -o to write the changed game to another file instead,
 or -no_backup to skip the copy.
+
+Diff shows what changed between two saves, to help work out more of the
+save format.
 
 Run "imp help COMMAND" for a command's flags.
 */
@@ -50,6 +55,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) subcomman
 	cdr.Register(&setCmd{streams: s}, "")
 	cdr.Register(&revealCmd{streams: s}, "")
 	cdr.Register(&exploreCmd{streams: s}, "")
+	cdr.Register(&diffCmd{streams: s}, "")
 
 	if err := top.Parse(args); err != nil {
 		return subcommands.ExitUsageError

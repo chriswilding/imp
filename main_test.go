@@ -243,3 +243,76 @@ func TestThousands(t *testing.T) {
 		assert.Equal(t, tt.want, thousands(tt.n), "thousands(%d)", tt.n)
 	}
 }
+
+func TestDiff(t *testing.T) {
+	out := requireSuccess(t, "diff", "-limit", "0",
+		examplePath("detroit-before-prospecting.imp"), examplePath("detroit-after-prospecting.imp"))
+	for _, want := range []string{
+		"--- examples/detroit-before-prospecting.imp (398,774 bytes)\n",
+		"+++ examples/detroit-after-prospecting.imp (399,273 bytes)\n",
+		"\nMoney and resources:\n",
+		"  England money: $513,850 -> $488,293\n",
+		"  England coal: 9988 -> 9987\n",
+		"\nOwner map: 3 tiles\n",
+		"  row 41, column 15: unowned (255) -> nation 20\n",
+		// The English explorer found diamonds in Detroit.
+		"  row 24, column 23 (terrain 10), byte 13 prospected by: 00 -> 02 (+England)\n",
+		"byte 13 on 11 tiles",
+		"\nEngland: 49 changes\n",
+		" +0x52 money: 3a d7 -> 65 73\n",
+		" marker+0x20f Timber: ",
+	} {
+		assert.Contains(t, out, want)
+	}
+	assert.NotContains(t, out, "more; -limit 0 shows them all")
+}
+
+func TestDiffExplore(t *testing.T) {
+	out := requireSuccess(t, "diff",
+		examplePath("cuzco-before-exploring.imp"), examplePath("cuzco-after-exploring.imp"))
+	assert.Contains(t, out, "\nMap: 153 tile bytes\n")
+	assert.Contains(t, out, "  ... and 133 more; -limit 0 shows them all\n")
+
+	out = requireSuccess(t, "diff", "-limit", "0",
+		examplePath("cuzco-before-exploring.imp"), examplePath("cuzco-after-exploring.imp"))
+	assert.Contains(t, out, "byte 27 hidden from: c5 -> c0 (-France -Sweden)\n")
+}
+
+func TestDiffAfterSet(t *testing.T) {
+	file := copyExample(t, "slot0.imp")
+	requireSuccess(t, "set", "-money", "1", "-coal", "50", file)
+	out := requireSuccess(t, "diff", file+".bak", file)
+	assert.Contains(t, out, "Money and resources:\n  England money: $50,800 -> $1\n  England coal: 0 -> 50\n")
+	assert.Contains(t, out, "\nEngland: 2 changes\n")
+	assert.Contains(t, out, " +0x52 money: 70 c6 -> 01 00\n")
+	assert.Contains(t, out, " marker+0x217 Coal: 00 -> 32\n")
+	assert.NotContains(t, out, "\nMap:")
+}
+
+func TestDiffSame(t *testing.T) {
+	out := requireSuccess(t, "diff", examplePath("slot0.imp"), examplePath("slot0.imp"))
+	assert.Contains(t, out, "\nThe saves are the same.\n")
+	assert.NotContains(t, out, "Money")
+}
+
+func TestDiffFails(t *testing.T) {
+	slot0 := examplePath("slot0.imp")
+	tests := []struct {
+		name string
+		args []string
+		want subcommands.ExitStatus
+	}{
+		{"OneFile", []string{slot0}, subcommands.ExitUsageError},
+		{"ThreeFiles", []string{slot0, slot0, slot0}, subcommands.ExitUsageError},
+		{"Missing", []string{slot0, filepath.Join(t.TempDir(), "missing.imp")}, subcommands.ExitFailure},
+		{"NotASave", []string{slot0, examplePath("EXAMPLES.md")}, subcommands.ExitFailure},
+		{"NegativeLimit", []string{"-limit", "-1", slot0, slot0}, subcommands.ExitFailure},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"diff"}, tt.args...)
+			status, out := imp(args...)
+			assert.Equal(t, tt.want, status, "imp %v printed:\n%s", args, out)
+		})
+	}
+}
