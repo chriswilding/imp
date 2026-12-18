@@ -1,9 +1,11 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -20,21 +22,51 @@ func (w *writeFlags) setFlags(f *flag.FlagSet) {
 	f.BoolVar(&w.noBackup, "no_backup", false, "do not copy the file to FILE.bak before changing it")
 }
 
-// write writes data to w.path if it is set, or else to file after copying
-// file to file.bak. It prints where it made the backup to stdout, and
+// write writes data to w.path if it is set, or else to file after backing
+// file up to file.bak. It prints what it did with the backup to stdout, and
 // returns the path it wrote.
+//
+// An existing file.bak is kept, never overwritten: it holds the save as it
+// was before imp first changed it, so editing the same save again and again
+// never loses the original.
 func (w *writeFlags) write(stdout io.Writer, file string, data []byte) (string, error) {
 	if w.path != "" {
 		return w.path, writeFile(w.path, data)
 	}
 	if !w.noBackup {
 		backup := file + ".bak"
-		if err := copyFile(backup, file); err != nil {
+		made, err := backUp(backup, file)
+		if err != nil {
 			return "", fmt.Errorf("back up %s: %w", file, err)
 		}
-		fmt.Fprintln(stdout, "Backed up the original to", backup)
+		if made {
+			fmt.Fprintln(stdout, "Backed up the original to", backup)
+		} else {
+			fmt.Fprintln(stdout, "Kept the existing backup", backup)
+		}
 	}
 	return file, writeFile(file, data)
+}
+
+// backUp copies the file src to dst unless dst already exists. It reports
+// whether it made the copy.
+func backUp(dst, src string) (made bool, err error) {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return false, err
+	}
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close() // Already failing: report the write error.
+		return false, err
+	}
+	return true, f.Close()
 }
 
 // writeFile writes data to a temporary file beside path and renames it into
@@ -64,13 +96,4 @@ func writeFile(path string, data []byte) (err error) {
 		return err
 	}
 	return os.Rename(f.Name(), path)
-}
-
-// copyFile copies the file src to dst.
-func copyFile(dst, src string) error {
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(dst, data, 0o644)
 }

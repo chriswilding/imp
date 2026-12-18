@@ -52,16 +52,34 @@ func (c *setCmd) Execute(_ context.Context, f *flag.FlagSet, _ ...any) subcomman
 }
 
 func (c *setCmd) set(file string) error {
-	stock := map[save.Resource]int{}
+	// Work out and check every change before reading the save, so that a
+	// bad value is reported the same way every time and nothing is read
+	// for nothing.
+	var (
+		stock    [save.NumResources]int
+		changes  [save.NumResources]bool
+		changing = c.given["money"]
+	)
+	if c.given["money"] {
+		if err := save.CheckMoney(c.money); err != nil {
+			return err
+		}
+	}
 	for r := range save.NumResources {
 		switch {
 		case c.given[flagName(r)]:
-			stock[r] = c.stock[r]
+			stock[r], changes[r] = c.stock[r], true
 		case c.given["all_resources"]:
-			stock[r] = c.allResources
+			stock[r], changes[r] = c.allResources, true
+		default:
+			continue
 		}
+		if err := save.CheckStock(r, stock[r]); err != nil {
+			return err
+		}
+		changing = true
 	}
-	if !c.given["money"] && len(stock) == 0 {
+	if !changing {
 		return errors.New("nothing to change; give -money, -all_resources or a resource such as -wool")
 	}
 
@@ -69,12 +87,9 @@ func (c *setCmd) set(file string) error {
 	if err != nil {
 		return err
 	}
-	n, err := nation(g, c.country)
+	n, err := played(g, c.country)
 	if err != nil {
 		return err
-	}
-	if !n.Player {
-		return fmt.Errorf("%s is a computer nation; only the nation being played can be changed", n.Name)
 	}
 
 	oldMoney := n.Money()
@@ -87,8 +102,11 @@ func (c *setCmd) set(file string) error {
 			return err
 		}
 	}
-	for r, amount := range stock {
-		if err := n.SetStock(r, amount); err != nil {
+	for r := range save.NumResources {
+		if !changes[r] {
+			continue
+		}
+		if err := n.SetStock(r, stock[r]); err != nil {
 			return err
 		}
 	}

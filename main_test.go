@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/subcommands"
@@ -25,6 +26,15 @@ func copyExample(t *testing.T, name string) string {
 	path := filepath.Join(t.TempDir(), name)
 	require.NoError(t, copyFile(path, examplePath(name)))
 	return path
+}
+
+// copyFile copies the file src to dst.
+func copyFile(dst, src string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, data, 0o644)
 }
 
 func readFile(t *testing.T, path string) []byte {
@@ -110,6 +120,73 @@ func TestSetFails(t *testing.T) {
 			assert.Equal(t, readFile(t, examplePath(tt.file)), readFile(t, file), "the save after imp %v", args)
 		})
 	}
+}
+
+func TestSetKeepsFirstBackup(t *testing.T) {
+	file := copyExample(t, "slot0.imp")
+	out := requireSuccess(t, "set", "-money", "1", file)
+	assert.Contains(t, out, "Backed up the original to "+file+".bak")
+	out = requireSuccess(t, "set", "-money", "2", file)
+	assert.Contains(t, out, "Kept the existing backup "+file+".bak")
+
+	assert.Equal(t, readFile(t, examplePath("slot0.imp")), readFile(t, file+".bak"), "backup after two edits")
+	_, n := player(t, file)
+	assert.Equal(t, 2, n.Money(), "Money()")
+}
+
+func TestSetChecksValuesFirst(t *testing.T) {
+	// Values are checked in resource order before the save is read, so the
+	// missing file is never reported.
+	missing := filepath.Join(t.TempDir(), "missing.imp")
+	status, out := imp("set", "-all_resources", "40000", "-wool", "99999", missing)
+	assert.Equal(t, subcommands.ExitFailure, status)
+	assert.Contains(t, out, "imp: Wool 99999: amount out of range")
+
+	status, out = imp("set", "-money", "-5", "-wool", "99999", missing)
+	assert.Equal(t, subcommands.ExitFailure, status)
+	assert.Contains(t, out, "imp: money -5: amount out of range")
+}
+
+// copyWithoutPlayer copies an example save in which England is the player
+// into a temporary folder, without the leading space that marks England as
+// the player, and returns the copy's path.
+func copyWithoutPlayer(t *testing.T, name string) string {
+	t.Helper()
+	data := readFile(t, examplePath(name))
+	marked := []byte("\x08 England\x08 England")
+	require.Equal(t, 1, bytes.Count(data, marked), "England's record header in %s", name)
+	path := filepath.Join(t.TempDir(), name)
+	require.NoError(t, os.WriteFile(path, bytes.Replace(data, marked, []byte("\x07England\x07England"), 1), 0o644))
+	return path
+}
+
+func TestCountryWithoutPlayer(t *testing.T) {
+	file := copyWithoutPlayer(t, "slot0.imp")
+	for _, cmd := range []string{"set -money 1", "reveal", "explore"} {
+		args := append(strings.Fields(cmd), file)
+		status, out := imp(args...)
+		assert.Equal(t, subcommands.ExitFailure, status, "imp %v", args)
+		assert.Contains(t, out, "name it with -country", "imp %v", args)
+	}
+
+	requireSuccess(t, "set", "-country", "England", "-money", "12345", file)
+	requireSuccess(t, "reveal", "-country", "England", file)
+	requireSuccess(t, "explore", "-country", "England", file)
+	out := requireSuccess(t, "show", "-country", "England", file)
+	assert.Contains(t, out, "Money: $12,345\n")
+}
+
+func TestCountryMustBePlayer(t *testing.T) {
+	file := copyExample(t, "slot2.imp")
+	for _, cmd := range []string{"set -money 1", "reveal", "explore"} {
+		args := append(strings.Fields(cmd), "-country", "Sweden", file)
+		status, out := imp(args...)
+		assert.Equal(t, subcommands.ExitFailure, status, "imp %v", args)
+		assert.Contains(t, out, "Sweden is a computer nation", "imp %v", args)
+	}
+	assert.Equal(t, readFile(t, examplePath("slot2.imp")), readFile(t, file), "the save")
+
+	requireSuccess(t, "set", "-country", "holland", "-money", "1", file)
 }
 
 func TestSetFlagsAfterFile(t *testing.T) {

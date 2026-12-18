@@ -37,8 +37,11 @@ imp set -all_resources 99 -horses 10 slot0.imp   # every resource 99, horses 10
 ```
 
 `imp set` changes the file in place and first copies the original to `slot0.imp.bak`.
-Use `-o new.imp` to write the changed game to another file instead,
-or `-no_backup` to skip the copy.
+If `slot0.imp.bak` already exists it is kept, so however many times you edit a
+save, the backup is always the save as it was before imp first changed it. To
+start afresh from the current save, delete the `.bak` file. Use `-o new.imp` to
+write the changed game to another file instead, or `-no_backup` to skip the
+copy.
 
 Run `imp help set` for the full list of resources:
 wool, timber, tin, copper, iron_ore, coal, cotton, sugar_cane, tobacco, fur, horses,
@@ -70,8 +73,8 @@ Money can be set up to 5,368,710 and each resource up to 32,767. With more
 money than that, the game's buttons that raise research spending stop working.
 
 Only the nation you are playing can be edited. Imp finds it on its own; if it
-ever cannot, name it with `-country England` (or France, Sweden, Holland,
-Portugal or Spain).
+ever cannot, `imp set`, `imp reveal` and `imp explore` take `-country England`
+(or France, Sweden, Holland, Portugal or Spain) to name it.
 
 ## Develop
 
