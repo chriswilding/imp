@@ -9,6 +9,10 @@ first four saves are described in [EXAMPLES.md](EXAMPLES.md); the rest are
 before and after pairs, named for what changed between them. The tests in
 `internal/save` check it all again on every build.
 
+`imp diff OLD NEW` shows what changed between two saves, using what is
+known below to name the bytes it can. It is how to check a pair of saves for
+the next finding.
+
 The game does not seem to check saves with a checksum: none was found, and
 saves changed by imp load and play normally.
 

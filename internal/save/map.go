@@ -16,16 +16,19 @@ const (
 // ErrNoMap is returned by [Game.Map] when the map cannot be found.
 var ErrNoMap = errors.New("could not find the map")
 
+// TileSize is the size of a tile record, in bytes.
+const TileSize = 40
+
+// Offsets of the bytes of a tile record that are understood.
 const (
-	tileCount = MapWidth * MapHeight
-	tileSize  = 40
+	TileProspected = 13 // one bit per nation that has prospected the tile
+	TileTerrain    = 18 // the terrain; 0 is sea
+	TileFiller     = 21 // four bytes that are almost always ff
+	TileHidden     = 27 // one bit per nation the tile is still hidden from
+)
 
-	// Offsets within a tile record.
-	tileProspected = 13 // one bit per nation that has prospected the tile
-	tileTerrain    = 18 // the terrain; 0 is sea
-	tileFiller     = 21 // four bytes that are almost always ff
-	tileHidden     = 27 // one bit per nation the tile is still hidden from
-
+const (
+	tileCount        = MapWidth * MapHeight
 	tilesSearchLimit = 0x20000
 )
 
@@ -44,7 +47,7 @@ func (g *Game) Map() (*Map, error) {
 	if g.tiles < 0 {
 		return nil, ErrNoMap
 	}
-	return &Map{data: g.data[g.tiles : g.tiles+tileCount*tileSize]}, nil
+	return &Map{data: g.data[g.tiles : g.tiles+tileCount*TileSize]}, nil
 }
 
 // A Tile is one tile of a [Map].
@@ -56,15 +59,15 @@ func (m *Map) Tile(row, column int) Tile {
 	if row < 0 || row >= MapHeight || column < 0 || column >= MapWidth {
 		panic(fmt.Sprintf("save: no tile at row %d, column %d", row, column))
 	}
-	i := (row*MapWidth + column) * tileSize
-	return Tile(m.data[i : i+tileSize])
+	i := (row*MapWidth + column) * TileSize
+	return Tile(m.data[i : i+TileSize])
 }
 
 // Tiles returns every tile, row by row from the top left.
 func (m *Map) Tiles() iter.Seq[Tile] {
 	return func(yield func(Tile) bool) {
-		for i := 0; i < len(m.data); i += tileSize {
-			if !yield(Tile(m.data[i : i+tileSize])) {
+		for i := 0; i < len(m.data); i += TileSize {
+			if !yield(Tile(m.data[i : i+TileSize])) {
 				return
 			}
 		}
@@ -73,18 +76,18 @@ func (m *Map) Tiles() iter.Seq[Tile] {
 
 // Terrain returns the tile's terrain type. 0 is sea; 8 to 11 are hills,
 // mountains, swamp and desert.
-func (t Tile) Terrain() int { return int(t[tileTerrain]) }
+func (t Tile) Terrain() int { return int(t[TileTerrain]) }
 
 // Prospectable reports whether an explorer can prospect the tile: only
 // hills, mountains, swamp and desert can be.
 func (t Tile) Prospectable() bool { return t.Terrain() >= 8 && t.Terrain() <= 11 }
 
 // ProspectedBy reports whether n has prospected the tile.
-func (t Tile) ProspectedBy(n *Nation) bool { return t[tileProspected]&n.bit() != 0 }
+func (t Tile) ProspectedBy(n *Nation) bool { return t[TileProspected]&n.bit() != 0 }
 
 // HiddenFrom reports whether the tile is still hidden from n, drawn black on
 // its map.
-func (t Tile) HiddenFrom(n *Nation) bool { return t[tileHidden]&n.bit() != 0 }
+func (t Tile) HiddenFrom(n *Nation) bool { return t[TileHidden]&n.bit() != 0 }
 
 func (n *Nation) bit() byte { return 1 << n.Index }
 
@@ -95,7 +98,7 @@ func (m *Map) Reveal(n *Nation) int {
 	changed := 0
 	for t := range m.Tiles() {
 		if t.Prospectable() && !t.ProspectedBy(n) {
-			t[tileProspected] |= n.bit()
+			t[TileProspected] |= n.bit()
 			changed++
 		}
 	}
@@ -108,7 +111,7 @@ func (m *Map) Explore(n *Nation) int {
 	changed := 0
 	for t := range m.Tiles() {
 		if t.HiddenFrom(n) {
-			t[tileHidden] &^= n.bit()
+			t[TileHidden] &^= n.bit()
 			changed++
 		}
 	}
@@ -139,13 +142,13 @@ func findTiles(data []byte) int {
 // looksLikeTiles reports whether data starts with the tile records: at least
 // nine in ten of them have their four ff bytes.
 func looksLikeTiles(data []byte) bool {
-	if len(data) < tileCount*tileSize {
+	if len(data) < tileCount*TileSize {
 		return false
 	}
-	m := Map{data: data[:tileCount*tileSize]}
+	m := Map{data: data[:tileCount*TileSize]}
 	filled := 0
 	for t := range m.Tiles() {
-		if bytes.Equal(t[tileFiller:tileFiller+4], []byte{0xff, 0xff, 0xff, 0xff}) {
+		if bytes.Equal(t[TileFiller:TileFiller+4], []byte{0xff, 0xff, 0xff, 0xff}) {
 			filled++
 		}
 	}

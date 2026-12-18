@@ -69,6 +69,22 @@ imp explore slot0.imp
 
 This also backs up the original first and takes `-o` and `-no_backup`.
 
+Compare two saves, such as one from before something happens in the game
+and one from after:
+
+```sh
+imp diff before.imp after.imp
+imp diff slot0.imp.bak slot0.imp   # what imp changed
+```
+
+This prints every great power's changes in money and resources, the tiles
+whose owner changed, each byte of a tile that changed (naming the nations
+whose prospecting or fog of war bit changed), and then every other run of
+bytes that changed, part by part, with its offset in hex in each save. It
+lines the saves up even where one has bytes the other lacks, so a few
+inserted bytes don't make everything after them look changed. It shows at
+most 20 changes in each part; `-limit 0` shows them all. Nothing is changed.
+
 Money can be set up to 5,368,710 and each resource up to 32,767. With more
 money than that, the game's buttons that raise research spending stop working.
 
@@ -88,7 +104,9 @@ golangci-lint run
 ```
 
 The tests read the example saves in `examples/`. The file format is described in
-[`examples/FORMAT.md`](examples/FORMAT.md).
+[`examples/FORMAT.md`](examples/FORMAT.md). To work out more of it, save the
+game just before and just after the thing you want to find, and run `imp diff`
+on the pair.
 
 The linters are configured in `.golangci.yml`, and CI runs them on every pull
 request. `golangci-lint fmt` formats the code.
