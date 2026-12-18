@@ -3,9 +3,14 @@
 The Imperialism 2 saved game file format is a binary file. Every save starts
 with the bytes `IBMAa`.
 
-Everything below was checked against the four example saves described in
-[EXAMPLES.md](EXAMPLES.md). The tests in `tests/examples.rs` check it again on
-every build.
+Everything below was checked against the example saves in this folder, and
+saves changed by imp were then loaded in the game to confirm it. Only the
+first four saves are described in [EXAMPLES.md](EXAMPLES.md); the rest are
+before and after pairs, named for what changed between them. The tests in
+`internal/save` check it all again on every build.
+
+The game does not seem to check saves with a checksum: none was found, and
+saves changed by imp load and play normally.
 
 ## Nation records
 
@@ -25,16 +30,17 @@ stored as `" England"` with a length of 8.
 
 ## Money
 
-The player's money is stored as a 32 bit little endian number, 0x52 bytes after
-the end of the record header. It is the amount the game shows: $50,800 is
-stored as 50800.
+Each great power's money is stored as a 32 bit little endian number, 0x52
+bytes after the end of its record header. It is the amount the game shows:
+$50,800 is stored as 50800.
 
 ## Resources
 
-Resources are a contiguous block of 23 16 bit big endian numbers.
+Each great power's resources are a contiguous block of 23 16 bit big endian
+numbers.
 
 To find the block, look for these 48 bytes (twelve 32 bit little endian
-numbers: 3, 12, 16, 11, 7, 2, 4, 0, 3, 5, 1, 6) in the player's record. They
+numbers: 3, 12, 16, 11, 7, 2, 4, 0, 3, 5, 1, 6) in the nation's record. They
 appear once in every great power's record. The block starts 0x20C bytes after
 the first of them. The distance from the money to the block grows as a game
 goes on, so it cannot be used.
@@ -107,8 +113,6 @@ of byte 27 was cleared on them.
   raise research spending stop working. Tested in game: up to 5,368,710 works,
   and 6,710,886, 7,158,278, 8,388,607 and 10,000,000 break them. Imp writes at
   most 5,368,710.
-* Whether the game checks the save with a checksum. None was found, and the
-  edited saves have not yet been loaded in the game.
 * Where a tile's mineral is stored. Setting the prospecting bit does show the
   minerals in the game (checked by Chris); setting it on terrain explorers
   cannot prospect shows a crossed-out pick axe there.
